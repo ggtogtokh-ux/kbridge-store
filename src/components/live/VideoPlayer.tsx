@@ -14,7 +14,7 @@ function isYouTube(url: string) {
 }
 
 function ytEmbedUrl(url: string) {
-  const match = url.match(/(?:v=|youtu\.be\/)([^&?/]+)/);
+  const match = url.match(/(?:v=|youtu\.be\/|\/live\/)([^&?/]+)/);
   const id = match?.[1];
   if (!id) return null;
   return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=1&rel=0&playsinline=1`;
