@@ -42,7 +42,20 @@ export default async function LiveRoomPage({ params }: { params: Promise<{ id: s
   if (!live) {
     live = await getLiveFromSupabase(id);
   }
-  if (!live) notFound();
+  if (!live) {
+    // Supabase-д олдохгүй ч хуудсыг харуулна — stream эхлэхийг хүлээнэ
+    live = {
+      id,
+      title: { mn: 'Лайв эхлэхийг хүлээж байна...', ko: '라이브 준비 중...', en: 'Stream starting...' },
+      host: 'KBridge',
+      hostAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=120',
+      viewers: 0,
+      img: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200',
+      status: 'live',
+      productIds: [],
+      streamUrl: undefined,
+    };
+  }
 
   const items = live.productIds.map(getProduct).filter((p): p is Product => Boolean(p));
   const others = lives.filter((l) => l.status === 'live' && l.id !== live!.id);
