@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
 import { lives, getLive, getProduct, type Product, type LiveSession } from '@/lib/catalog';
 import LiveRoom from '@/components/live/LiveRoom';
 import { supabase } from '@/lib/auth';
@@ -18,9 +17,7 @@ const PLACEHOLDER = (id: string): LiveSession => ({
   streamUrl: undefined,
 });
 
-export default function LiveClient() {
-  const params = useParams();
-  const id = params.id as string;
+export default function LiveClient({ id }: { id: string }) {
   const [live, setLive] = useState<LiveSession | null>(null);
 
   useEffect(() => {
