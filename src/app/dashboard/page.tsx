@@ -469,7 +469,7 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
       const { data, error } = await supabase!
         .from('live_sessions')
         .insert({
-          store_id: storeId || null,
+          store_id: null,
           title: title,
           title_ko: titleKo || null,
           status: 'live',
@@ -477,7 +477,10 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
         })
         .select('id')
         .single();
-      if (error) throw error;
+      if (error) {
+        console.error('Supabase insert error:', error);
+        throw error;
+      }
       setLiveId(data.id);
       setStep('streaming');
       onStart(data.id);
