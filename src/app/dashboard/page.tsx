@@ -569,40 +569,34 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
             </div>
           </div>
 
-          {/* OBS settings */}
-          <div className="space-y-3">
-            <p className="eyebrow">OBS / StreamYard тохиргоо</p>
-            <div className="space-y-2">
-              <div>
-                <p className="text-xs text-stone mb-1">Server / RTMP URL</p>
-                <div className="flex items-center gap-2 border border-line p-2.5">
-                  <code className="text-xs flex-1 truncate text-stone">{RTMP_URL}</code>
-                  <button onClick={() => copy(RTMP_URL, 'rtmp')} className="text-xs px-2 py-1 border border-line hover:border-ink transition-colors shrink-0">
-                    {copied === 'rtmp' ? <Check size={12} className="text-emerald-600" /> : 'Copy'}
-                  </button>
-                </div>
-              </div>
-              <div>
-                <p className="text-xs text-stone mb-1">Stream Key</p>
-                <div className="flex items-center gap-2 border border-line p-2.5">
-                  <code className="text-xs flex-1 truncate font-mono">{streamKey}</code>
-                  <button onClick={() => copy(streamKey, 'key')} className="text-xs px-2 py-1 border border-line hover:border-ink transition-colors shrink-0">
-                    {copied === 'key' ? <Check size={12} className="text-emerald-600" /> : 'Copy'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-
           {/* OBS steps */}
           <div className="bg-sand p-4 space-y-1.5">
-            <p className="text-xs font-medium mb-2">OBS Studio холболтын алхамууд:</p>
-            {['Settings → Stream → Service: Custom', 'Server талбарт RTMP URL-ийг тав', 'Stream Key талбарт key-г тав', 'Start Streaming дар'].map((s, i) => (
+            <p className="text-xs font-medium mb-2">OBS Studio-оор YouTube-д стриминг:</p>
+            {[
+              'OBS нээгээд Auto-Configuration Wizard-аар YouTube акаунт холбосон бол шууд "Start Streaming" дарна',
+              'Эсвэл: Settings → Stream → Service: YouTube - RTMPS → Connect Account',
+              'YouTube Studio-оос stream key авах бол: studio.youtube.com → Go Live → Streaming software → Stream Key',
+              'OBS дээр Start Streaming дарсны дараа YouTube Studio-д "Live" харагдана',
+            ].map((s, i) => (
               <p key={i} className="text-xs text-stone flex gap-2">
                 <span className="shrink-0 text-mute">{i + 1}.</span> {s}
               </p>
             ))}
           </div>
+
+          {/* YouTube URL reminder */}
+          {streamUrl && (
+            <div className="space-y-1">
+              <p className="eyebrow">YouTube Live URL</p>
+              <div className="flex items-center gap-2 border border-line p-2.5">
+                <code className="text-xs flex-1 truncate text-stone">{streamUrl}</code>
+                <button onClick={() => copy(streamUrl, 'rtmp')} className="text-xs px-2 py-1 border border-line hover:border-ink transition-colors shrink-0">
+                  {copied === 'rtmp' ? <Check size={12} className="text-emerald-600" /> : 'Copy'}
+                </button>
+              </div>
+              <p className="text-xs text-stone">OBS streaming эхэлмэгц вебсайтад автоматаар харагдана</p>
+            </div>
+          )}
 
           {/* Share link */}
           <div>
