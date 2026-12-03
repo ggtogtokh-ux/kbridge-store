@@ -3,7 +3,7 @@ import { lives, getLive, getProduct, type Product, type LiveSession } from '@/li
 import LiveRoom from '@/components/live/LiveRoom';
 import { createClient } from '@supabase/supabase-js';
 
-export const dynamic = 'force-dynamic';
+export const dynamicParams = true;
 
 export function generateStaticParams() {
   return lives.map((l) => ({ id: l.id }));
