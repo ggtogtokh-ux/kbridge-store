@@ -457,6 +457,7 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
   const [loading, setLoading] = useState(false);
   const [liveId, setLiveId] = useState('');
   const [copied, setCopied] = useState<'rtmp'|'key'|null>(null);
+  const [insertError, setInsertError] = useState<string>('');
 
   const RTMP_URL = 'rtmp://a.rtmp.youtube.com/live2';  // YouTube RTMP (Restream эсвэл IVS-ээр сольж болно)
   const streamKey = liveId ? `kbridge_${liveId.slice(0, 8)}` : '';
@@ -478,7 +479,7 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
         .select('id')
         .single();
       if (error) {
-        console.error('Supabase insert error:', error);
+        setInsertError(error.message);
         throw error;
       }
       setLiveId(data.id);
@@ -553,6 +554,11 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
               ))}
             </div>
           </Field>
+          {insertError && (
+            <div className="p-3 bg-live/10 border border-live/30 text-xs text-live font-mono break-all">
+              Алдаа: {insertError}
+            </div>
+          )}
           <button
             onClick={handleStart}
             disabled={!title || loading}
