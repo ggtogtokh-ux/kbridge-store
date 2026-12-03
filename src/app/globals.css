@@ -1,26 +1,129 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/* ─────────────────────────────────────────────
+   KBridge.Store — quiet luxury design tokens
+   ivory paper · warm ink · one muted gold accent
+   ───────────────────────────────────────────── */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-ivory: #f6f3ee;
+  --color-paper: #fbfaf7;
+  --color-sand: #ece6dc;
+  --color-ink: #161513;
+  --color-ink-soft: #2a2825;
+  --color-stone: #7d776e;
+  --color-mute: #aaa399;
+  --color-line: #e3ddd2;
+  --color-gold: #9c7a4b;
+  --color-live: #b83a2e;
+
+  --font-sans: var(--font-inter), var(--font-noto-sans), "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-display: var(--font-cormorant), var(--font-noto-serif), "Times New Roman", serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  --nav-h: 72px;
+  --bar-h: 34px;
 }
+
+html { scroll-behavior: smooth; }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-ivory);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
+
+img { display: block; max-width: 100%; }
+
+::selection { background: var(--color-ink); color: var(--color-ivory); }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--color-line); }
+
+@layer components {
+  .container-lux { width: 100%; max-width: 1360px; margin-inline: auto; padding-inline: 20px; }
+  @media (min-width: 768px) { .container-lux { padding-inline: 40px; } }
+  @media (min-width: 1280px) { .container-lux { padding-inline: 56px; } }
+
+  .eyebrow {
+    font-size: 10.5px; font-weight: 500; letter-spacing: 0.24em;
+    text-transform: uppercase; color: var(--color-stone);
+  }
+  .display {
+    font-family: var(--font-display); font-weight: 400;
+    letter-spacing: -0.01em; line-height: 1.02;
+    font-variant-numeric: lining-nums;
+  }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    height: 48px; padding-inline: 28px;
+    font-size: 11px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase;
+    transition: background-color .35s ease, color .35s ease, border-color .35s ease;
+    white-space: nowrap; cursor: pointer;
+  }
+  .btn-ink { background: var(--color-ink); color: var(--color-ivory); border: 1px solid var(--color-ink); }
+  .btn-ink:hover { background: var(--color-ink-soft); }
+  .btn-line { background: transparent; color: var(--color-ink); border: 1px solid var(--color-ink); }
+  .btn-line:hover { background: var(--color-ink); color: var(--color-ivory); }
+  .btn-light { background: var(--color-ivory); color: var(--color-ink); border: 1px solid var(--color-ivory); }
+  .btn-light:hover { background: transparent; color: var(--color-ivory); }
+
+  .link-u { position: relative; }
+  .link-u::after {
+    content: ""; position: absolute; left: 0; bottom: -3px; height: 1px; width: 100%;
+    background: currentColor; transform: scaleX(0); transform-origin: right;
+    transition: transform .45s cubic-bezier(.2,.7,.2,1);
+  }
+  .link-u:hover::after { transform: scaleX(1); transform-origin: left; }
+
+  .img-zoom img { transition: transform 1.2s cubic-bezier(.2,.7,.2,1); }
+  .img-zoom:hover img { transform: scale(1.035); }
+
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+}
+
+/* live indicator */
+@keyframes live-pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+.live-dot { animation: live-pulse 1.8s ease-in-out infinite; }
+
+/* slow marquee */
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.marquee { animation: marquee 60s linear infinite; }
+
+/* gentle movement on stream placeholders */
+@keyframes kenburns { from { transform: scale(1.02); } to { transform: scale(1.1); } }
+.kenburns { animation: kenburns 18s ease-in-out infinite alternate; }
+
+/* chat / hearts */
+@keyframes rise {
+  0% { transform: translateY(0) scale(.8); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateY(-220px) scale(1.1); opacity: 0; }
+}
+.heart { animation: rise 2.6s ease-out forwards; }
+
+@keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.fade-up { animation: fade-up .5s ease both; }
+
+@keyframes slide-in { from { transform: translateX(100%); } to { transform: none; } }
+.slide-in { animation: slide-in .45s cubic-bezier(.2,.7,.2,1) both; }
+
+/* ── Korean typography: Hangul needs more space and larger base size ── */
+:lang(ko) .italic, :lang(ko) em { font-style: normal; }
+:lang(ko) .display { font-weight: 300; letter-spacing: -0.03em; line-height: 1.18; }
+:lang(ko) .eyebrow { letter-spacing: 0.04em; font-size: 13px; text-transform: none; }
+:lang(ko) [class*="tracking-["]:not(.keep-track) { letter-spacing: 0.04em; }
+:lang(ko) .btn { letter-spacing: 0.04em; font-size: 14px; }
+:lang(ko) body { word-break: keep-all; font-size: 16px; }
+:lang(ko) .text-xs  { font-size: 13px; }
+:lang(ko) .text-sm  { font-size: 15px; }
+:lang(ko) .text-base { font-size: 17px; }
+:lang(ko) .text-\[13px\] { font-size: 15px; }
+:lang(ko) .text-\[11px\] { font-size: 13px; }
+:lang(ko) .text-\[10px\] { font-size: 12.5px; }
+:lang(ko) .text-\[10\.5px\] { font-size: 13px; }
+:lang(ko) nav a, :lang(ko) header a { font-size: 14px; }
