@@ -10,10 +10,19 @@ type Props = {
 };
 
 function isYouTube(url: string) {
-  return url.includes('youtube.com') || url.includes('youtu.be');
+  return url.includes('youtube.com') || url.includes('youtu.be') || url.startsWith('channel:') || url.startsWith('@');
 }
 
 function ytEmbedUrl(url: string) {
+  // channel:CHANNEL_ID эсвэл @username → channel live embed (автомат)
+  if (url.startsWith('channel:')) {
+    const channelId = url.replace('channel:', '').trim();
+    return `https://www.youtube.com/embed/live_stream?channel=${channelId}&autoplay=1&mute=1&controls=1`;
+  }
+  if (url.startsWith('@')) {
+    // @username хэлбэр — YouTube-ийн channel live embed
+    return `https://www.youtube.com/embed/live_stream?channel=${url}&autoplay=1&mute=1&controls=1`;
+  }
   const match = url.match(/(?:v=|youtu\.be\/|\/live\/)([^&?/]+)/);
   const id = match?.[1];
   if (!id) return null;
