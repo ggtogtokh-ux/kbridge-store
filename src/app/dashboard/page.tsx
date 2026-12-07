@@ -52,23 +52,31 @@ export default function DashboardPage() {
   const [modal, setModal] = useState<'store' | 'product' | 'live' | null>(null);
   const [liveActive, setLiveActive] = useState(false);
   const [storeFilter, setStoreFilter] = useState('all');
-  const [activeSessions, setActiveSessions] = useState<{id: string; title: string; created_at: string; stream_url: string}[]>([]);
+  type DbSession = { id: string; title: string; created_at: string; stream_url: string; status: string; ended_at: string | null };
+  const [dbSessions, setDbSessions] = useState<DbSession[]>([]);
 
-  useEffect(() => {
+  function fetchSessions() {
     if (!supabase) return;
     supabase
       .from('live_sessions')
-      .select('id, title, created_at, stream_url')
-      .eq('status', 'live')
-      .is('ended_at', null)
+      .select('id, title, created_at, stream_url, status, ended_at')
       .order('created_at', { ascending: false })
-      .then(({ data }) => { if (data) setActiveSessions(data as typeof activeSessions); });
-  }, [modal]);
+      .limit(30)
+      .then(({ data }) => { if (data) setDbSessions(data as DbSession[]); });
+  }
+
+  useEffect(() => { fetchSessions(); }, [modal]);
 
   async function endSession(id: string) {
     if (!supabase) return;
     await supabase.from('live_sessions').update({ status: 'replay', ended_at: new Date().toISOString() }).eq('id', id);
-    setActiveSessions((prev) => prev.filter((s) => s.id !== id));
+    fetchSessions();
+  }
+
+  async function deleteSession(id: string) {
+    if (!supabase) return;
+    await supabase.from('live_sessions').delete().eq('id', id);
+    setDbSessions((prev) => prev.filter((s) => s.id !== id));
   }
 
   useEffect(() => {
@@ -281,25 +289,40 @@ export default function DashboardPage() {
               </button>
             </div>
 
-            {/* Active Supabase sessions */}
-            {activeSessions.length > 0 && (
-              <div className="mb-8 border border-live/30 bg-live/[0.03] p-4">
-                <p className="eyebrow text-live mb-3">Одоо явагдаж байгаа лайвууд</p>
-                <div className="space-y-2">
-                  {activeSessions.map(s => (
-                    <div key={s.id} className="flex items-center justify-between gap-4 bg-ivory p-3 border border-line">
-                      <div className="min-w-0">
-                        <p className="text-sm truncate">{s.title || 'Гарчиггүй лайв'}</p>
-                        <p className="text-xs text-stone mt-0.5">{new Date(s.created_at).toLocaleString('mn-MN')}</p>
+            {/* Supabase sessions */}
+            {dbSessions.length > 0 && (
+              <div className="mb-8">
+                <p className="eyebrow mb-3">Миний лайвууд</p>
+                <div className="border-y border-line divide-y divide-line">
+                  {dbSessions.map(s => {
+                    const isLive = s.status === 'live' && !s.ended_at;
+                    return (
+                      <div key={s.id} className="flex items-center gap-4 py-3">
+                        <div className={`w-2 h-2 rounded-full shrink-0 ${isLive ? 'bg-live' : 'bg-line'}`} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm truncate">{s.title || 'Гарчиггүй лайв'}</p>
+                          <p className="text-xs text-stone mt-0.5">{new Date(s.created_at).toLocaleString('mn-MN')}</p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {isLive && (
+                            <button
+                              onClick={() => endSession(s.id)}
+                              className="btn btn-ink h-8 px-3 text-xs flex items-center gap-1.5"
+                            >
+                              <Square size={11} /> Дуусгах
+                            </button>
+                          )}
+                          <button
+                            onClick={() => { if (confirm('Энэ лайвыг устгах уу?')) deleteSession(s.id); }}
+                            className="p-2 text-stone hover:text-live transition-colors"
+                            title="Устгах"
+                          >
+                            <Trash2 size={15} strokeWidth={1.5} />
+                          </button>
+                        </div>
                       </div>
-                      <button
-                        onClick={() => endSession(s.id)}
-                        className="btn btn-ink h-8 px-3 text-xs flex items-center gap-1.5 shrink-0"
-                      >
-                        <Square size={11} /> Дуусгах
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
