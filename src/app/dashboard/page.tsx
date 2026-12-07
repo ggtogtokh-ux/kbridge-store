@@ -546,13 +546,10 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
     const { data, error } = await supabase
       .from('live_sessions')
       .insert({
-        store_id: null,
         title,
         title_ko: titleKo || null,
-        host_name: 'KBridge',
         status: 'live',
         stream_url: streamUrl || null,
-        viewer_count: 0,
       })
       .select('id')
       .single();
