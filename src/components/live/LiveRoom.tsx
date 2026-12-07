@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Eye, Heart, Share2, Send, ChevronLeft, Bell, Play, Volume2, VolumeX } from 'lucide-react';
+import { Eye, Heart, Share2, Send, ChevronLeft, Bell, Play, Volume2, VolumeX, Maximize2 } from 'lucide-react';
 import { useCart } from '@/lib/cart';
 import { fmtPrice, fmtSchedule, fmtViewers, type LiveSession, type Product } from '@/lib/catalog';
 import LiveBadge from '@/components/ui/LiveBadge';
@@ -32,7 +32,17 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
   const [muted, setMuted] = useState(true);
   const [reminded, setReminded] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const idRef = useRef(100);
+
+  const enterFullscreen = () => {
+    const el = containerRef.current;
+    if (!el) return;
+    if (el.requestFullscreen) el.requestFullscreen();
+    else if ((el as HTMLElement & { webkitRequestFullscreen?: () => void }).webkitRequestFullscreen) {
+      (el as HTMLElement & { webkitRequestFullscreen: () => void }).webkitRequestFullscreen();
+    }
+  };
 
   const p = items[pinned];
   const livePrice = p ? live.livePrices?.[p.id] : undefined;
@@ -93,7 +103,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
 
       <div className="grid gap-6 lg:gap-8 lg:grid-cols-[minmax(0,440px)_1fr] xl:grid-cols-[minmax(0,440px)_1fr_340px]">
         {/* ───── STREAM ───── */}
-        <div className="relative aspect-[9/16] max-h-[calc(100vh-var(--nav-h)-var(--bar-h)-80px)] w-full mx-auto bg-ink overflow-hidden">
+        <div ref={containerRef} className="relative aspect-[9/16] max-h-[calc(100svh-var(--nav-h)-var(--bar-h))] w-full mx-auto bg-ink overflow-hidden [&:fullscreen]:max-h-screen [&:fullscreen]:aspect-auto [&:fullscreen]:h-screen">
           <VideoPlayer src={live.streamUrl} poster={live.img} isLive={isLive} externalMuted={muted} />
           <div className="absolute inset-0 bg-gradient-to-b from-ink/50 via-transparent to-ink/80 pointer-events-none" />
 
@@ -108,11 +118,20 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
             </div>
             <div className="flex flex-col items-end gap-2">
               {isLive && <LiveBadge size="sm" />}
-              {isLive && (
-                <span className="flex items-center gap-1.5 text-[11px] tabular-nums bg-ink/40 backdrop-blur px-2 py-1">
-                  <Eye size={12} /> {fmtViewers(viewers)}
-                </span>
-              )}
+              <div className="flex items-center gap-2">
+                {isLive && (
+                  <span className="flex items-center gap-1.5 text-[11px] tabular-nums bg-ink/40 backdrop-blur px-2 py-1">
+                    <Eye size={12} /> {fmtViewers(viewers)}
+                  </span>
+                )}
+                <button
+                  onClick={enterFullscreen}
+                  className="w-8 h-8 rounded-full bg-ink/40 backdrop-blur flex items-center justify-center text-ivory"
+                  aria-label="Бүтэн дэлгэц"
+                >
+                  <Maximize2 size={14} strokeWidth={1.5} />
+                </button>
+              </div>
             </div>
           </div>
 
