@@ -458,6 +458,7 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
   const [liveId, setLiveId] = useState('');
   const [copied, setCopied] = useState<'rtmp'|'key'|null>(null);
   const [insertError, setInsertError] = useState<string>('');
+  const [platform, setPlatform] = useState('restream');
 
   const RTMP_URL = 'rtmp://a.rtmp.youtube.com/live2';  // YouTube RTMP (Restream эсвэл IVS-ээр сольж болно)
   const streamKey = liveId ? `kbridge_${liveId.slice(0, 8)}` : '';
@@ -520,10 +521,10 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
               </select>
             </Field>
             <Field label="Платформ">
-              <select className={inputCls + ' appearance-none'}>
-                <option>OBS Studio</option>
-                <option>StreamYard</option>
-                <option>Zoom</option>
+              <select className={inputCls + ' appearance-none'} value={platform} onChange={e => setPlatform(e.target.value)}>
+                <option value="restream">Restream Studio (браузер — OBS шаардлагагүй)</option>
+                <option value="obs">OBS Studio</option>
+                <option value="streamyard">StreamYard</option>
               </select>
             </Field>
             <Field label="Гарчиг (МН)">
@@ -574,36 +575,48 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
             <span className="live-dot w-2.5 h-2.5 rounded-full bg-live shrink-0" />
             <div className="flex-1">
               <p className="text-sm font-medium">{title}</p>
-              <p className="text-xs text-stone mt-0.5">Лайв явагдаж байна — OBS холбоно уу</p>
+              <p className="text-xs text-stone mt-0.5">KBridge дээр лайв бүртгэгдсэн</p>
             </div>
           </div>
 
-          {/* OBS steps */}
-          <div className="bg-sand p-4 space-y-1.5">
-            <p className="text-xs font-medium mb-2">OBS Studio-оор YouTube-д стриминг:</p>
-            {[
-              'OBS нээгээд Auto-Configuration Wizard-аар YouTube акаунт холбосон бол шууд "Start Streaming" дарна',
-              'Эсвэл: Settings → Stream → Service: YouTube - RTMPS → Connect Account',
-              'YouTube Studio-оос stream key авах бол: studio.youtube.com → Go Live → Streaming software → Stream Key',
-              'OBS дээр Start Streaming дарсны дараа YouTube Studio-д "Live" харагдана',
-            ].map((s, i) => (
-              <p key={i} className="text-xs text-stone flex gap-2">
-                <span className="shrink-0 text-mute">{i + 1}.</span> {s}
-              </p>
-            ))}
-          </div>
-
-          {/* YouTube URL reminder */}
-          {streamUrl && (
-            <div className="space-y-1">
-              <p className="eyebrow">YouTube Live URL</p>
-              <div className="flex items-center gap-2 border border-line p-2.5">
-                <code className="text-xs flex-1 truncate text-stone">{streamUrl}</code>
-                <button onClick={() => copy(streamUrl, 'rtmp')} className="text-xs px-2 py-1 border border-line hover:border-ink transition-colors shrink-0">
-                  {copied === 'rtmp' ? <Check size={12} className="text-emerald-600" /> : 'Copy'}
-                </button>
+          {/* Platform-specific instructions */}
+          {platform === 'restream' ? (
+            <div className="space-y-3">
+              <div className="bg-sand p-4 space-y-1.5">
+                <p className="text-xs font-medium mb-2">Браузерээс шууд лайв хийх (OBS шаардлагагүй):</p>
+                {[
+                  'Restream Studio нээнэ (доорх товч)',
+                  'YouTube, Facebook, Instagram, TikTok холбоно',
+                  'Камер/дэлгэцийг сонгоод "Go Live" дарна',
+                  'Бүх платформд нэгэн зэрэг орно',
+                ].map((s, i) => (
+                  <p key={i} className="text-xs text-stone flex gap-2">
+                    <span className="shrink-0 text-mute">{i + 1}.</span> {s}
+                  </p>
+                ))}
               </div>
-              <p className="text-xs text-stone">OBS streaming эхэлмэгц вебсайтад автоматаар харагдана</p>
+              <a
+                href="https://studio.restream.io"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-ink w-full h-11 text-xs flex items-center justify-center gap-2"
+              >
+                <span className="live-dot w-1.5 h-1.5 rounded-full bg-live" />
+                Restream Studio нээх — лайв эхлүүлэх
+              </a>
+            </div>
+          ) : (
+            <div className="bg-sand p-4 space-y-1.5">
+              <p className="text-xs font-medium mb-2">OBS Studio тохируулга:</p>
+              {[
+                'Settings → Stream → Service: YouTube - RTMPS → Connect Account',
+                'Start Streaming дарна',
+                'YouTube Studio-д "Live" харагдсаны дараа watch URL-ийг хуулна',
+              ].map((s, i) => (
+                <p key={i} className="text-xs text-stone flex gap-2">
+                  <span className="shrink-0 text-mute">{i + 1}.</span> {s}
+                </p>
+              ))}
             </div>
           )}
 
