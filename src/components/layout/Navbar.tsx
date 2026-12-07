@@ -162,6 +162,22 @@ export default function Navbar() {
                   {isKo ? '관리자' : 'Admin'}
                 </Link>
               )}
+              {user ? (
+                <Link href="/account" className="flex items-center gap-3 py-4 border-b border-line display text-2xl">
+                  {user.avatar
+                    ? <img src={user.avatar} alt="" className="w-7 h-7 rounded-full object-cover" />
+                    : <User size={22} strokeWidth={1.25} />}
+                  {d.nav.account}
+                </Link>
+              ) : (
+                <button
+                  onClick={() => { setOpen(false); setLoginOpen(true); }}
+                  className="flex items-center gap-3 py-4 border-b border-line display text-2xl w-full text-left"
+                >
+                  <User size={22} strokeWidth={1.25} />
+                  {d.nav.account}
+                </button>
+              )}
               <div className="flex items-center justify-between pt-6">
                 <span className="eyebrow">{d.nav.language}</span>
                 <LangSwitch className="text-[12px]" />
