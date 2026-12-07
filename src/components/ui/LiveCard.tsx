@@ -6,6 +6,13 @@ import { fmtSchedule, fmtViewers, getProduct, type LiveSession } from '@/lib/cat
 import LiveBadge from './LiveBadge';
 import { useI18n } from '@/lib/i18n';
 
+function ytCardEmbed(url: string) {
+  const match = url.match(/(?:v=|youtu\.be\/|\/live\/)([^&?/]+)/);
+  const id = match?.[1];
+  if (!id) return null;
+  return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=0&rel=0&playsinline=1&disablekb=1&modestbranding=1`;
+}
+
 /** Vertical 9:16 tile — the format live sellers actually stream in. */
 export default function LiveCard({ live, large }: { live: LiveSession; large?: boolean }) {
   const { d, pick, lang } = useI18n();
@@ -13,16 +20,26 @@ export default function LiveCard({ live, large }: { live: LiveSession; large?: b
   const first = getProduct(live.productIds[0]);
   const sched = live.startsAt ? fmtSchedule(live.startsAt, d.weekdays) : null;
   const title = pick(live.title);
+  const embedUrl = live.status === 'live' && live.streamUrl ? ytCardEmbed(live.streamUrl) : null;
 
   return (
     <Link href={`/live/${live.id}`} className="group block">
       <div className={`relative ${large ? 'aspect-[4/5]' : 'aspect-[9/14]'} bg-ink overflow-hidden img-zoom`}>
-        <img
-          src={live.img}
-          alt={title}
-          className={`w-full h-full object-cover ${live.status !== 'live' ? 'opacity-70' : ''}`}
-          loading="lazy"
-        />
+        {embedUrl ? (
+          <iframe
+            src={embedUrl}
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            allow="autoplay; encrypted-media"
+            style={{ border: 'none' }}
+          />
+        ) : (
+          <img
+            src={live.img}
+            alt={title}
+            className={`w-full h-full object-cover ${live.status !== 'live' ? 'opacity-70' : ''}`}
+            loading="lazy"
+          />
+        )}
         <div className="absolute inset-0 bg-gradient-to-t from-ink/80 via-ink/10 to-ink/25" />
 
         <div className="absolute top-3 left-3 right-3 flex justify-between items-start">

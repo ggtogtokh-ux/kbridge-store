@@ -11,22 +11,6 @@ import { useI18n } from '@/lib/i18n';
 
 type Msg = { id: number; user: string; text: string; kind?: 'order' | 'host' };
 
-const SEED: Msg[] = [
-  { id: 1, user: 'Номин', text: 'Сайн байна уу 👋' },
-  { id: 2, user: 'host', text: '__welcome__', kind: 'host' },
-  { id: 3, user: 'Тэмүүлэн', text: 'M размер байгаа юу?' },
-];
-const POOL = [
-  ['Сарнай', 'Өнгө нь ямар вэ, бодит байдал дээр?'],
-  ['Билгүүн', 'Хүргэлт хэд хоног болох вэ?'],
-  ['Ану', 'Маш гоё байна 😍'],
-  ['Оюука', 'Дахиад ойроос харуулаач'],
-  ['Хулан', 'Энэ үнэ хэдэн цаг хүртэл вэ?'],
-  ['Мөнхөө', 'Би авлаа!'],
-  ['Золбоо', 'Хар өнгө нь бий юу?'],
-];
-const BUYERS = ['Б. Саруул', 'Г. Анужин', 'Т. Батзаяа', 'Э. Номин', 'Д. Тэмүүжин'];
-
 export default function LiveRoom({ live, items, others }: { live: LiveSession; items: Product[]; others: LiveSession[] }) {
   const { add } = useCart();
   const { d, pick } = useI18n();
@@ -39,7 +23,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
   const [pinned, setPinned] = useState(0);
   const [size, setSize] = useState<Record<string, string>>({});
   const [viewers, setViewers] = useState(live.viewers);
-  const [msgs, setMsgs] = useState<Msg[]>(SEED);
+  const [msgs, setMsgs] = useState<Msg[]>([]);
   const [draft, setDraft] = useState('');
   const [hearts, setHearts] = useState<number[]>([]);
   const [likes, setLikes] = useState(0);
@@ -54,22 +38,11 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
   const livePrice = p ? live.livePrices?.[p.id] : undefined;
   const price = p ? livePrice ?? p.price : 0;
 
-  // simulate the room while there is no realtime backend yet
   useEffect(() => {
     if (!isLive) return;
-    const chat = setInterval(() => {
-      const [user, text] = POOL[Math.floor(Math.random() * POOL.length)];
-      setMsgs((m) => [...m.slice(-40), { id: idRef.current++, user, text }]);
-    }, 3800);
-    const view = setInterval(() => setViewers((v) => Math.max(1, v + Math.round((Math.random() - 0.4) * 12))), 2500);
     const timer = setInterval(() => setSecs((s) => (s > 0 ? s - 1 : 0)), 1000);
-    const order = setInterval(() => {
-      const who = BUYERS[Math.floor(Math.random() * BUYERS.length)];
-      setToast(who);
-      setTimeout(() => setToast(null), 3200);
-    }, 11000);
     const rotate = items.length > 1 ? setInterval(() => setPinned((i) => (i + 1) % items.length), 30000) : undefined;
-    return () => { clearInterval(chat); clearInterval(view); clearInterval(timer); clearInterval(order); if (rotate) clearInterval(rotate); };
+    return () => { clearInterval(timer); if (rotate) clearInterval(rotate); };
   }, [isLive, items.length]);
 
   useEffect(() => {
@@ -88,6 +61,15 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
     setHearts((h) => [...h, id]);
     setTimeout(() => setHearts((h) => h.filter((x) => x !== id)), 2600);
   };
+  const share = () => {
+    const url = window.location.href;
+    if (navigator.share) {
+      navigator.share({ title, url }).catch(() => {});
+    } else {
+      navigator.clipboard.writeText(url);
+    }
+  };
+
   const buy = (item: Product) => {
     const lp = live.livePrices?.[item.id];
     add({
@@ -112,7 +94,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
       <div className="grid gap-6 lg:gap-8 lg:grid-cols-[minmax(0,440px)_1fr] xl:grid-cols-[minmax(0,440px)_1fr_340px]">
         {/* ───── STREAM ───── */}
         <div className="relative aspect-[9/16] max-h-[calc(100vh-var(--nav-h)-var(--bar-h)-80px)] w-full mx-auto bg-ink overflow-hidden">
-          <VideoPlayer src={live.streamUrl} poster={live.img} isLive={isLive} />
+          <VideoPlayer src={live.streamUrl} poster={live.img} isLive={isLive} externalMuted={muted} />
           <div className="absolute inset-0 bg-gradient-to-b from-ink/50 via-transparent to-ink/80 pointer-events-none" />
 
           {/* top bar */}
@@ -187,7 +169,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
                 <span className="text-[10px] tabular-nums">{likes}</span>
               </button>
             )}
-            <button className="w-10 h-10 rounded-full bg-ink/40 backdrop-blur flex items-center justify-center" aria-label={t.share}><Share2 size={16} /></button>
+            <button onClick={share} className="w-10 h-10 rounded-full bg-ink/40 backdrop-blur flex items-center justify-center" aria-label={t.share}><Share2 size={16} /></button>
             {live.streamUrl && (
               <button onClick={() => setMuted(!muted)} className="w-10 h-10 rounded-full bg-ink/40 backdrop-blur flex items-center justify-center" aria-label={t.sound}>
                 {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
