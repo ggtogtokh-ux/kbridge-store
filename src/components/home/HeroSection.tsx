@@ -1,19 +1,58 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Eye } from 'lucide-react';
-import { lives, getProduct, fmtPrice, fmtViewers } from '@/lib/catalog';
+import { lives, getProduct, fmtPrice, fmtViewers, type LiveSession } from '@/lib/catalog';
 import { useI18n } from '@/lib/i18n';
 import LiveBadge from '@/components/ui/LiveBadge';
+import { supabase } from '@/lib/auth';
+
+function ytHeroEmbed(url: string) {
+  const match = url.match(/(?:v=|youtu\.be\/|\/live\/)([^&?/]+)/);
+  const id = match?.[1];
+  if (!id) return null;
+  return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=0&rel=0&playsinline=1`;
+}
+
+const catalogFeatured = lives.find((l) => l.status === 'live')!;
 
 export default function HeroSection() {
   const { d, pick, lang } = useI18n();
   const h = d.hero;
-  const featured = lives.find((l) => l.status === 'live')!;
-  const pinned = getProduct(featured.productIds[0])!;
-  const pinnedPrice = featured.livePrices?.[pinned.id];
+  const [featured, setFeatured] = useState<LiveSession>(catalogFeatured);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase
+      .from('live_sessions')
+      .select('*')
+      .eq('status', 'live')
+      .not('stream_url', 'is', null)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .single()
+      .then(({ data }) => {
+        if (!data) return;
+        setFeatured({
+          id: data.id,
+          title: { mn: data.title ?? 'Лайв', ko: data.title_ko ?? data.title ?? '라이브', en: data.title ?? 'Live' },
+          host: data.host_name ?? 'KBridge',
+          hostAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=120',
+          viewers: data.viewer_count ?? 0,
+          img: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200',
+          status: 'live',
+          productIds: (data.product_ids as string[]) ?? [],
+          streamUrl: data.stream_url ?? undefined,
+        });
+      });
+  }, []);
+
+  const pinned = featured.productIds.length > 0 ? getProduct(featured.productIds[0]) : null;
+  const pinnedPrice = pinned ? featured.livePrices?.[pinned.id] : undefined;
   const liveCount = lives.filter((l) => l.status === 'live').length;
   const title = pick(featured.title);
+  const embedUrl = featured.streamUrl ? ytHeroEmbed(featured.streamUrl) : null;
 
   return (
     <section className="container-lux pt-6 md:pt-10 pb-20 md:pb-28">
@@ -51,7 +90,16 @@ export default function HeroSection() {
 
         {/* featured live */}
         <Link href={`/live/${featured.id}`} className="group relative block order-1 lg:order-2 min-h-[560px] lg:min-h-[760px] bg-ink overflow-hidden">
-          <img src={featured.img} alt={title} className="kenburns absolute inset-0 w-full h-full object-cover" />
+          {embedUrl ? (
+            <iframe
+              src={embedUrl}
+              className="absolute inset-0 w-full h-full pointer-events-none"
+              allow="autoplay; encrypted-media"
+              style={{ border: 'none' }}
+            />
+          ) : (
+            <img src={featured.img} alt={title} className="kenburns absolute inset-0 w-full h-full object-cover" />
+          )}
           <div className="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/5 to-ink/30" />
 
           <div className="absolute top-6 left-6 right-6 flex items-center justify-between text-ivory">
@@ -68,19 +116,20 @@ export default function HeroSection() {
             </div>
             <h2 className="display text-[40px] md:text-[56px] max-w-md">{title}</h2>
 
-            {/* pinned product */}
-            <div className="mt-8 flex items-center gap-4 bg-ivory text-ink p-3 pr-5 max-w-sm">
-              <img src={pinned.img} alt="" className="w-14 h-[72px] object-cover" />
-              <div className="flex-1 min-w-0">
-                <span className="text-[9px] tracking-[0.2em] uppercase text-live">{h.nowPresenting}</span>
-                <p className="text-[13px] truncate mt-0.5">{pinned.name}</p>
-                <p className="text-[13px] tabular-nums mt-0.5">
-                  {fmtPrice(pinnedPrice ?? pinned.price)}
-                  {pinnedPrice && <span className="ml-2 text-mute line-through text-[11px]">{fmtPrice(pinned.price)}</span>}
-                </p>
+            {pinned && (
+              <div className="mt-8 flex items-center gap-4 bg-ivory text-ink p-3 pr-5 max-w-sm">
+                <img src={pinned.img} alt="" className="w-14 h-[72px] object-cover" />
+                <div className="flex-1 min-w-0">
+                  <span className="text-[9px] tracking-[0.2em] uppercase text-live">{h.nowPresenting}</span>
+                  <p className="text-[13px] truncate mt-0.5">{pinned.name}</p>
+                  <p className="text-[13px] tabular-nums mt-0.5">
+                    {fmtPrice(pinnedPrice ?? pinned.price)}
+                    {pinnedPrice && <span className="ml-2 text-mute line-through text-[11px]">{fmtPrice(pinned.price)}</span>}
+                  </p>
+                </div>
+                <span className="text-[10px] tracking-[0.2em] uppercase border-b border-ink pb-0.5 group-hover:text-gold group-hover:border-gold transition-colors">{h.buy}</span>
               </div>
-              <span className="text-[10px] tracking-[0.2em] uppercase border-b border-ink pb-0.5 group-hover:text-gold group-hover:border-gold transition-colors">{h.buy}</span>
-            </div>
+            )}
           </div>
         </Link>
       </div>

@@ -1,16 +1,58 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { lives, fmtSchedule } from '@/lib/catalog';
+import { lives as catalogLives, fmtSchedule, type LiveSession } from '@/lib/catalog';
 import { useI18n } from '@/lib/i18n';
 import LiveCard from '@/components/ui/LiveCard';
 import SectionHeader from '@/components/ui/SectionHeader';
+import { supabase } from '@/lib/auth';
+
+function ytThumbnail(url: string): string | null {
+  const match = url.match(/(?:v=|youtu\.be\/|\/live\/)([^&?/]+)/);
+  const id = match?.[1];
+  return id ? `https://img.youtube.com/vi/${id}/maxresdefault.jpg` : null;
+}
 
 export default function LiveSection() {
   const { d, pick } = useI18n();
   const t = d.liveSection;
-  const now = lives.filter((l) => l.status === 'live');
-  const next = lives.filter((l) => l.status === 'upcoming').slice(0, 3);
+  const [dbLives, setDbLives] = useState<LiveSession[]>([]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase
+      .from('live_sessions')
+      .select('*')
+      .eq('status', 'live')
+      .not('stream_url', 'is', null)
+      .order('created_at', { ascending: false })
+      .then(({ data }) => {
+        if (!data || data.length === 0) return;
+        const catalogIds = new Set(catalogLives.map((l) => l.id));
+        const fresh: LiveSession[] = (data as Record<string, unknown>[])
+          .filter((row) => !catalogIds.has(row.id as string))
+          .map((row) => {
+            const streamUrl = (row.stream_url as string) ?? undefined;
+            return {
+              id: row.id as string,
+              title: { mn: (row.title as string) ?? 'Лайв', ko: (row.title_ko as string) ?? (row.title as string) ?? '라이브', en: (row.title as string) ?? 'Live' },
+              host: (row.host_name as string) ?? 'KBridge',
+              hostAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=120',
+              viewers: (row.viewer_count as number) ?? 0,
+              img: (streamUrl && ytThumbnail(streamUrl)) ?? 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200',
+              status: 'live' as const,
+              productIds: (row.product_ids as string[]) ?? [],
+              streamUrl,
+            };
+          });
+        setDbLives(fresh);
+      });
+  }, []);
+
+  const catalogNow = catalogLives.filter((l) => l.status === 'live');
+  const now = [...dbLives, ...catalogNow];
+  const next = catalogLives.filter((l) => l.status === 'upcoming').slice(0, 3);
 
   return (
     <section className="py-24 md:py-32">
@@ -18,7 +60,6 @@ export default function LiveSection() {
         <SectionHeader live eyebrow={t.eyebrow} title={<>{t.titleA}<em className="italic">{t.titleEm}</em></>} href="/live" linkLabel={t.viewAll} />
       </div>
 
-      {/* horizontal rail on mobile, grid on desktop */}
       <div className="container-lux">
         <div className="flex lg:grid lg:grid-cols-4 gap-4 md:gap-5 overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-5 px-5 md:mx-0 md:px-0">
           {now.map((l) => (
@@ -28,7 +69,6 @@ export default function LiveSection() {
           ))}
         </div>
 
-        {/* schedule strip */}
         <div className="mt-16 grid md:grid-cols-[200px_1fr] gap-6 md:gap-10 border-t border-line pt-10">
           <div>
             <span className="eyebrow">{t.upcoming}</span>
