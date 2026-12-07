@@ -52,13 +52,16 @@ export default function LivePage() {
         .not('stream_url', 'is', null)
         .gte('created_at', cutoff)
         .order('created_at', { ascending: false })
-        .then(({ data }) => {
+        .then(({ data, error }) => {
+          if (error) { console.error('[LivePage] Supabase error:', error.message, error.code); return; }
           if (data && data.length > 0) {
             const catalogIds = new Set(catalogLives.map((l) => l.id));
             const fresh = (data as Record<string, unknown>[])
               .map(mapRow)
               .filter((l) => !catalogIds.has(l.id));
             setDbLives(fresh);
+          } else {
+            console.log('[LivePage] No live sessions in Supabase (data:', data, ')');
           }
         });
     }

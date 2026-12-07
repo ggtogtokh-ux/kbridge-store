@@ -295,31 +295,41 @@ export default function DashboardPage() {
                 <p className="eyebrow mb-3">Миний лайвууд</p>
                 <div className="border-y border-line divide-y divide-line">
                   {dbSessions.map(s => {
-                    const isLive = s.status === 'live' && !s.ended_at;
+                    const isLive = s.status === 'live';
                     return (
-                      <div key={s.id} className="flex items-center gap-4 py-3">
-                        <div className={`w-2 h-2 rounded-full shrink-0 ${isLive ? 'bg-live' : 'bg-line'}`} />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm truncate">{s.title || 'Гарчиггүй лайв'}</p>
-                          <p className="text-xs text-stone mt-0.5">{new Date(s.created_at).toLocaleString('mn-MN')}</p>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {isLive && (
+                      <div key={s.id} className="py-3">
+                        <div className="flex items-center gap-4">
+                          <div className={`w-2 h-2 rounded-full shrink-0 ${isLive ? 'bg-live' : 'bg-line'}`} />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm truncate">{s.title || 'Гарчиггүй лайв'}</p>
+                            <p className="text-xs text-stone mt-0.5">{new Date(s.created_at).toLocaleString('mn-MN')} · {isLive ? 'LIVE' : s.status}</p>
+                            {s.stream_url ? (
+                              <p className="text-xs text-emerald-600 mt-0.5 truncate">✓ {s.stream_url}</p>
+                            ) : (
+                              <p className="text-xs text-live mt-0.5">⚠ Stream URL байхгүй — /live хуудсанд харагдахгүй</p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {isLive && (
+                              <button
+                                onClick={() => endSession(s.id)}
+                                className="btn btn-ink h-8 px-3 text-xs flex items-center gap-1.5"
+                              >
+                                <Square size={11} /> Дуусгах
+                              </button>
+                            )}
                             <button
-                              onClick={() => endSession(s.id)}
-                              className="btn btn-ink h-8 px-3 text-xs flex items-center gap-1.5"
+                              onClick={() => { if (confirm('Энэ лайвыг устгах уу?')) deleteSession(s.id); }}
+                              className="p-2 text-stone hover:text-live transition-colors"
+                              title="Устгах"
                             >
-                              <Square size={11} /> Дуусгах
+                              <Trash2 size={15} strokeWidth={1.5} />
                             </button>
-                          )}
-                          <button
-                            onClick={() => { if (confirm('Энэ лайвыг устгах уу?')) deleteSession(s.id); }}
-                            className="p-2 text-stone hover:text-live transition-colors"
-                            title="Устгах"
-                          >
-                            <Trash2 size={15} strokeWidth={1.5} />
-                          </button>
+                          </div>
                         </div>
+                        {isLive && !s.stream_url && (
+                          <UpdateStreamUrl sessionId={s.id} onUpdated={fetchSessions} />
+                        )}
                       </div>
                     );
                   })}
@@ -530,36 +540,30 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
   const watchUrl = typeof window !== 'undefined' ? `${window.location.origin}/live/${liveId}` : '';
 
   async function handleStart() {
-    if (!title) return;
+    if (!supabase || !title) return;
     setLoading(true);
-    try {
-      const { data, error } = await supabase!
-        .from('live_sessions')
-        .insert({
-          store_id: null,
-          title: title,
-          title_ko: titleKo || null,
-          status: 'live',
-          stream_url: streamUrl || null,
-        })
-        .select('id')
-        .single();
-      if (error) {
-        setInsertError(error.message);
-        throw error;
-      }
-      setLiveId(data.id);
-      setStep('streaming');
-      onStart(data.id);
-    } catch {
-      // Supabase холбогдоогүй бол mock ID ашиглана
-      const mockId = Math.random().toString(36).slice(2, 10);
-      setLiveId(mockId);
-      setStep('streaming');
-      onStart(mockId);
-    } finally {
-      setLoading(false);
+    setInsertError('');
+    const { data, error } = await supabase
+      .from('live_sessions')
+      .insert({
+        store_id: null,
+        title,
+        title_ko: titleKo || null,
+        host_name: 'KBridge',
+        status: 'live',
+        stream_url: streamUrl || null,
+        viewer_count: 0,
+      })
+      .select('id')
+      .single();
+    setLoading(false);
+    if (error) {
+      setInsertError(error.message);
+      return;
     }
+    setLiveId(data.id);
+    setStep('streaming');
+    onStart(data.id);
   }
 
   async function handleEnd() {
@@ -708,5 +712,42 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
         </div>
       )}
     </ModalShell>
+  );
+}
+
+function UpdateStreamUrl({ sessionId, onUpdated }: { sessionId: string; onUpdated: () => void }) {
+  const [url, setUrl] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [err, setErr] = useState('');
+
+  async function save() {
+    if (!supabase || !url.trim()) return;
+    setSaving(true); setErr('');
+    const { error } = await supabase.from('live_sessions').update({ stream_url: url.trim() }).eq('id', sessionId);
+    setSaving(false);
+    if (error) { setErr(error.message); return; }
+    setSaved(true);
+    onUpdated();
+    setTimeout(() => setSaved(false), 3000);
+  }
+
+  return (
+    <div className="mt-2 ml-6 flex items-center gap-2">
+      <input
+        value={url}
+        onChange={e => setUrl(e.target.value)}
+        placeholder="https://youtube.com/watch?v=..."
+        className="flex-1 border border-line focus:border-ink outline-none px-3 h-8 text-xs bg-transparent"
+      />
+      <button
+        onClick={save}
+        disabled={!url.trim() || saving}
+        className="btn btn-ink h-8 px-3 text-xs flex items-center gap-1.5 disabled:opacity-50"
+      >
+        {saving ? '...' : saved ? <><Check size={11} /> Хадгалагдлаа</> : 'URL нэмэх'}
+      </button>
+      {err && <span className="text-xs text-live">{err}</span>}
+    </div>
   );
 }

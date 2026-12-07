@@ -36,8 +36,9 @@ export default function HeroSection() {
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
-        .then(({ data }) => {
-          if (!data) return;
+        .then(({ data, error }) => {
+          if (error) { console.error('[HeroSection] Supabase error:', error.message, error.code); return; }
+          if (!data) { console.log('[HeroSection] No live session in Supabase'); return; }
         setFeatured({
           id: data.id,
           title: { mn: data.title ?? 'Лайв', ko: data.title_ko ?? data.title ?? '라이브', en: data.title ?? 'Live' },

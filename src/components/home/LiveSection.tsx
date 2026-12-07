@@ -31,8 +31,9 @@ export default function LiveSection() {
         .not('stream_url', 'is', null)
         .gte('created_at', cutoff)
         .order('created_at', { ascending: false })
-        .then(({ data }) => {
-          if (!data || data.length === 0) return;
+        .then(({ data, error }) => {
+          if (error) { console.error('[LiveSection] Supabase error:', error.message, error.code); return; }
+          if (!data || data.length === 0) { console.log('[LiveSection] No live sessions in Supabase'); return; }
         const catalogIds = new Set(catalogLives.map((l) => l.id));
         const fresh: LiveSession[] = (data as Record<string, unknown>[])
           .filter((row) => !catalogIds.has(row.id as string))

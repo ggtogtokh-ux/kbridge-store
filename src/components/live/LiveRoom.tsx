@@ -43,10 +43,9 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
   const enterFullscreen = () => {
     const el = containerRef.current;
     if (!el) return;
-    if (el.requestFullscreen) el.requestFullscreen();
-    else if ((el as HTMLElement & { webkitRequestFullscreen?: () => void }).webkitRequestFullscreen) {
-      (el as HTMLElement & { webkitRequestFullscreen: () => void }).webkitRequestFullscreen();
-    }
+    if (el.requestFullscreen) { el.requestFullscreen(); return; }
+    const webkit = (el as unknown as { webkitRequestFullscreen?: () => void }).webkitRequestFullscreen;
+    if (webkit) webkit.call(el);
   };
 
   const p = items[pinned];
