@@ -1,17 +1,60 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { lives, fmtSchedule } from '@/lib/catalog';
+import { lives as catalogLives, fmtSchedule, type LiveSession } from '@/lib/catalog';
 import LiveCard from '@/components/ui/LiveCard';
 import { useI18n } from '@/lib/i18n';
+import { supabase } from '@/lib/auth';
+
+const u = (id: string) => `https://images.unsplash.com/${id}?w=1200&q=85&auto=format&fit=crop`;
+
+function mapRow(row: Record<string, unknown>): LiveSession {
+  return {
+    id: row.id as string,
+    title: {
+      mn: (row.title as string) ?? 'Лайв',
+      ko: (row.title_ko as string) ?? (row.title as string) ?? '라이브',
+      en: (row.title as string) ?? 'Live',
+    },
+    host: (row.host_name as string) ?? 'KBridge',
+    hostAvatar: u('photo-1494790108377-be9c29b29330'),
+    viewers: (row.viewer_count as number) ?? 0,
+    img: u('photo-1483985988355-763728e1935b'),
+    status: (row.status as LiveSession['status']) ?? 'live',
+    productIds: (row.product_ids as string[]) ?? [],
+    streamUrl: (row.stream_url as string) ?? undefined,
+  };
+}
 
 export default function LivePage() {
   const { d, pick } = useI18n();
   const t = d.livePage;
-  const now = lives.filter((l) => l.status === 'live').sort((a, b) => b.viewers - a.viewers);
+  const [dbLives, setDbLives] = useState<LiveSession[]>([]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase
+      .from('live_sessions')
+      .select('*')
+      .in('status', ['live', 'upcoming'])
+      .order('created_at', { ascending: false })
+      .then(({ data }) => {
+        if (data && data.length > 0) {
+          const catalogIds = new Set(catalogLives.map((l) => l.id));
+          const fresh = (data as Record<string, unknown>[])
+            .map(mapRow)
+            .filter((l) => !catalogIds.has(l.id));
+          setDbLives(fresh);
+        }
+      });
+  }, []);
+
+  const allLives = [...dbLives, ...catalogLives];
+  const now = allLives.filter((l) => l.status === 'live').sort((a, b) => b.viewers - a.viewers);
   const [featured, ...rest] = now;
-  const upcoming = lives.filter((l) => l.status === 'upcoming');
-  const replays = lives.filter((l) => l.status === 'replay');
+  const upcoming = allLives.filter((l) => l.status === 'upcoming');
+  const replays = allLives.filter((l) => l.status === 'replay');
 
   return (
     <div className="pb-32">
