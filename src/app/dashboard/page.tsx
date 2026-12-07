@@ -52,6 +52,24 @@ export default function DashboardPage() {
   const [modal, setModal] = useState<'store' | 'product' | 'live' | null>(null);
   const [liveActive, setLiveActive] = useState(false);
   const [storeFilter, setStoreFilter] = useState('all');
+  const [activeSessions, setActiveSessions] = useState<{id: string; title: string; created_at: string; stream_url: string}[]>([]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase
+      .from('live_sessions')
+      .select('id, title, created_at, stream_url')
+      .eq('status', 'live')
+      .is('ended_at', null)
+      .order('created_at', { ascending: false })
+      .then(({ data }) => { if (data) setActiveSessions(data as typeof activeSessions); });
+  }, [modal]);
+
+  async function endSession(id: string) {
+    if (!supabase) return;
+    await supabase.from('live_sessions').update({ status: 'replay', ended_at: new Date().toISOString() }).eq('id', id);
+    setActiveSessions((prev) => prev.filter((s) => s.id !== id));
+  }
 
   useEffect(() => {
     if (!loading && !user) router.replace('/');
@@ -262,6 +280,30 @@ export default function DashboardPage() {
                 <Plus size={13} /> Лайв нэмэх
               </button>
             </div>
+
+            {/* Active Supabase sessions */}
+            {activeSessions.length > 0 && (
+              <div className="mb-8 border border-live/30 bg-live/[0.03] p-4">
+                <p className="eyebrow text-live mb-3">Одоо явагдаж байгаа лайвууд</p>
+                <div className="space-y-2">
+                  {activeSessions.map(s => (
+                    <div key={s.id} className="flex items-center justify-between gap-4 bg-ivory p-3 border border-line">
+                      <div className="min-w-0">
+                        <p className="text-sm truncate">{s.title || 'Гарчиггүй лайв'}</p>
+                        <p className="text-xs text-stone mt-0.5">{new Date(s.created_at).toLocaleString('mn-MN')}</p>
+                      </div>
+                      <button
+                        onClick={() => endSession(s.id)}
+                        className="btn btn-ink h-8 px-3 text-xs flex items-center gap-1.5 shrink-0"
+                      >
+                        <Square size={11} /> Дуусгах
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
               {mockLives.map(l => (
                 <div key={l.id} className="border border-line">

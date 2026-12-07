@@ -42,11 +42,14 @@ export default function LivePage() {
 
   useEffect(() => {
     if (!supabase) return;
+    const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
     supabase
       .from('live_sessions')
       .select('*')
       .in('status', ['live', 'upcoming'])
       .not('stream_url', 'is', null)
+      .is('ended_at', null)
+      .gte('created_at', cutoff)
       .order('created_at', { ascending: false })
       .then(({ data }) => {
         if (data && data.length > 0) {
