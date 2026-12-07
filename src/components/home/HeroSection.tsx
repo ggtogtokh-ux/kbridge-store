@@ -24,19 +24,20 @@ export default function HeroSection() {
 
   useEffect(() => {
     if (!supabase) return;
-    const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
-    supabase
-      .from('live_sessions')
-      .select('*')
-      .eq('status', 'live')
-      .not('stream_url', 'is', null)
-      .is('ended_at', null)
-      .gte('created_at', cutoff)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .single()
-      .then(({ data }) => {
-        if (!data) return;
+
+    function fetch() {
+      const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+      supabase!
+        .from('live_sessions')
+        .select('*')
+        .eq('status', 'live')
+        .not('stream_url', 'is', null)
+        .gte('created_at', cutoff)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (!data) return;
         setFeatured({
           id: data.id,
           title: { mn: data.title ?? 'Лайв', ko: data.title_ko ?? data.title ?? '라이브', en: data.title ?? 'Live' },
@@ -49,6 +50,11 @@ export default function HeroSection() {
           streamUrl: data.stream_url ?? undefined,
         });
       });
+    }
+
+    fetch();
+    const id = setInterval(fetch, 30000);
+    return () => clearInterval(id);
   }, []);
 
   const pinned = featured.productIds.length > 0 ? getProduct(featured.productIds[0]) : null;

@@ -42,24 +42,30 @@ export default function LivePage() {
 
   useEffect(() => {
     if (!supabase) return;
-    const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
-    supabase
-      .from('live_sessions')
-      .select('*')
-      .in('status', ['live', 'upcoming'])
-      .not('stream_url', 'is', null)
-      .is('ended_at', null)
-      .gte('created_at', cutoff)
-      .order('created_at', { ascending: false })
-      .then(({ data }) => {
-        if (data && data.length > 0) {
-          const catalogIds = new Set(catalogLives.map((l) => l.id));
-          const fresh = (data as Record<string, unknown>[])
-            .map(mapRow)
-            .filter((l) => !catalogIds.has(l.id));
-          setDbLives(fresh);
-        }
-      });
+
+    function fetch() {
+      const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+      supabase!
+        .from('live_sessions')
+        .select('*')
+        .in('status', ['live', 'upcoming'])
+        .not('stream_url', 'is', null)
+        .gte('created_at', cutoff)
+        .order('created_at', { ascending: false })
+        .then(({ data }) => {
+          if (data && data.length > 0) {
+            const catalogIds = new Set(catalogLives.map((l) => l.id));
+            const fresh = (data as Record<string, unknown>[])
+              .map(mapRow)
+              .filter((l) => !catalogIds.has(l.id));
+            setDbLives(fresh);
+          }
+        });
+    }
+
+    fetch();
+    const id = setInterval(fetch, 30000);
+    return () => clearInterval(id);
   }, []);
 
   const allLives = [...dbLives, ...catalogLives];
