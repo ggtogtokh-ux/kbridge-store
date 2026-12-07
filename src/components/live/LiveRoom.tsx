@@ -2,18 +2,23 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Eye, Heart, Share2, Send, ChevronLeft, Bell, Play, Volume2, VolumeX, Maximize2 } from 'lucide-react';
+import { Eye, Heart, Share2, Send, ChevronLeft, Bell, Play, Volume2, VolumeX, Maximize2, Square, Trash2 } from 'lucide-react';
 import { useCart } from '@/lib/cart';
 import { fmtPrice, fmtSchedule, fmtViewers, type LiveSession, type Product } from '@/lib/catalog';
 import LiveBadge from '@/components/ui/LiveBadge';
 import VideoPlayer from './VideoPlayer';
 import { useI18n } from '@/lib/i18n';
+import { useAuth, supabase } from '@/lib/auth';
+import { useRouter } from 'next/navigation';
 
 type Msg = { id: number; user: string; text: string; kind?: 'order' | 'host' };
 
 export default function LiveRoom({ live, items, others }: { live: LiveSession; items: Product[]; others: LiveSession[] }) {
   const { add } = useCart();
   const { d, pick } = useI18n();
+  const { user } = useAuth();
+  const router = useRouter();
+  const canManage = user && (user.role === 'admin' || user.role === 'seller');
   const t = d.room;
   const title = pick(live.title);
   const who = (u: string) => (u === '__me__' ? t.you : u);
@@ -78,6 +83,18 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
     } else {
       navigator.clipboard.writeText(url);
     }
+  };
+
+  const endLive = async () => {
+    if (!supabase || !confirm('Лайвыг дуусгах уу?')) return;
+    await supabase.from('live_sessions').update({ status: 'replay', ended_at: new Date().toISOString() }).eq('id', live.id);
+    router.push('/live');
+  };
+
+  const deleteLive = async () => {
+    if (!supabase || !confirm('Лайвыг устгах уу? Энэ үйлдлийг буцаах боломжгүй.')) return;
+    await supabase.from('live_sessions').delete().eq('id', live.id);
+    router.push('/live');
   };
 
   const buy = (item: Product) => {
@@ -224,8 +241,29 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
 
         {/* ───── PRODUCTS ───── */}
         <section className="min-w-0">
-          <span className="eyebrow">@{live.host}</span>
-          <h1 className="display text-[40px] md:text-[52px] mt-2">{title}</h1>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <span className="eyebrow">@{live.host}</span>
+              <h1 className="display text-[40px] md:text-[52px] mt-2">{title}</h1>
+            </div>
+            {canManage && isLive && (
+              <div className="flex items-center gap-2 mt-1 shrink-0">
+                <button
+                  onClick={endLive}
+                  className="flex items-center gap-1.5 h-9 px-4 border border-ink text-ink hover:bg-ink hover:text-ivory transition-colors text-[11px] tracking-widest uppercase"
+                >
+                  <Square size={12} /> Дуусгах
+                </button>
+                <button
+                  onClick={deleteLive}
+                  className="flex items-center gap-1.5 h-9 px-3 border border-live/40 text-live hover:bg-live hover:text-ivory transition-colors"
+                  title="Устгах"
+                >
+                  <Trash2 size={14} strokeWidth={1.5} />
+                </button>
+              </div>
+            )}
+          </div>
 
           {isLive && livePrice && (
             <div className="mt-6 flex items-center justify-between border border-live/30 bg-live/[0.04] px-5 py-4">
