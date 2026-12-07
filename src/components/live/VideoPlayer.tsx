@@ -17,7 +17,7 @@ function ytEmbedUrl(url: string) {
   // channel:CHANNEL_ID эсвэл @username → channel live embed (автомат)
   if (url.startsWith('channel:')) {
     const channelId = url.replace('channel:', '').trim();
-    return `https://www.youtube.com/embed/live_stream?channel=${channelId}&autoplay=1&mute=1&controls=1`;
+    return `https://www.youtube.com/embed/live_stream?channel=${channelId}&autoplay=1&controls=1`;
   }
   if (url.startsWith('@')) {
     // @username хэлбэр — YouTube-ийн channel live embed
@@ -26,7 +26,7 @@ function ytEmbedUrl(url: string) {
   const match = url.match(/(?:v=|youtu\.be\/|\/live\/)([^&?/]+)/);
   const id = match?.[1];
   if (!id) return null;
-  return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=1&rel=0&playsinline=1`;
+  return `https://www.youtube.com/embed/${id}?autoplay=1&controls=1&rel=0&playsinline=1`;
 }
 
 export default function VideoPlayer({ src, poster, isLive }: Props) {
