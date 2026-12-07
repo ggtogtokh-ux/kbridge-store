@@ -3,6 +3,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, Maximize2, Wifi, WifiOff } from 'lucide-react';
 
+function ytEmbedUrl(url: string) {
+  if (url.startsWith('channel:')) {
+    const channelId = url.replace('channel:', '').trim();
+    return `https://www.youtube.com/embed/live_stream?channel=${channelId}&autoplay=1&mute=1&controls=1&enablejsapi=1`;
+  }
+  if (url.startsWith('@')) {
+    return `https://www.youtube.com/embed/live_stream?channel=${url}&autoplay=1&mute=1&controls=1&enablejsapi=1`;
+  }
+  const match = url.match(/(?:v=|youtu\.be\/|\/live\/)([^&?/]+)/);
+  const id = match?.[1];
+  if (!id) return null;
+  return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=1&rel=0&playsinline=1&enablejsapi=1`;
+}
+
 type Props = {
   src?: string;          // HLS URL (Amazon IVS .m3u8) эсвэл YouTube URL
   poster?: string;       // placeholder зураг
@@ -13,27 +27,24 @@ function isYouTube(url: string) {
   return url.includes('youtube.com') || url.includes('youtu.be') || url.startsWith('channel:') || url.startsWith('@');
 }
 
-function ytEmbedUrl(url: string) {
-  // channel:CHANNEL_ID эсвэл @username → channel live embed (автомат)
-  if (url.startsWith('channel:')) {
-    const channelId = url.replace('channel:', '').trim();
-    return `https://www.youtube.com/embed/live_stream?channel=${channelId}&autoplay=1&mute=1&controls=1`;
-  }
-  if (url.startsWith('@')) {
-    // @username хэлбэр — YouTube-ийн channel live embed
-    return `https://www.youtube.com/embed/live_stream?channel=${url}&autoplay=1&mute=1&controls=1`;
-  }
-  const match = url.match(/(?:v=|youtu\.be\/|\/live\/)([^&?/]+)/);
-  const id = match?.[1];
-  if (!id) return null;
-  return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=1&rel=0&playsinline=1`;
-}
 
 export default function VideoPlayer({ src, poster, isLive }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
   const [muted, setMuted] = useState(true);
+  const [ytMuted, setYtMuted] = useState(true);
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  function toggleYtMute() {
+    if (!iframeRef.current?.contentWindow) return;
+    const cmd = ytMuted ? 'unMute' : 'mute';
+    iframeRef.current.contentWindow.postMessage(
+      JSON.stringify({ event: 'command', func: cmd, args: [] }),
+      '*'
+    );
+    setYtMuted(!ytMuted);
+  }
 
   useEffect(() => {
     if (!src || isYouTube(src)) return;
@@ -75,11 +86,20 @@ export default function VideoPlayer({ src, poster, isLive }: Props) {
       return (
         <div className="relative w-full h-full bg-ink">
           <iframe
+            ref={iframeRef}
             src={embedUrl}
             className="absolute inset-0 w-full h-full"
-            allow="autoplay; fullscreen"
+            allow="autoplay; fullscreen; encrypted-media"
             allowFullScreen
           />
+          {/* Unmute overlay */}
+          <button
+            onClick={toggleYtMute}
+            className="absolute top-3 right-3 z-10 flex items-center gap-1.5 bg-ink/70 hover:bg-ink text-ivory text-xs px-3 py-1.5 rounded-full transition-colors backdrop-blur-sm"
+          >
+            {ytMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+            {ytMuted ? 'Дуу асаах' : 'Дуу хаах'}
+          </button>
         </div>
       );
     }

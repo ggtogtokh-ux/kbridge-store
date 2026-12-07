@@ -7,9 +7,17 @@ import LiveCard from '@/components/ui/LiveCard';
 import { useI18n } from '@/lib/i18n';
 import { supabase } from '@/lib/auth';
 
-const u = (id: string) => `https://images.unsplash.com/${id}?w=1200&q=85&auto=format&fit=crop`;
+const DEFAULT_IMG = 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200&q=85&auto=format&fit=crop';
+
+function ytThumbnail(url: string): string | null {
+  const match = url.match(/(?:v=|youtu\.be\/|\/live\/)([^&?/]+)/);
+  const id = match?.[1];
+  return id ? `https://img.youtube.com/vi/${id}/maxresdefault.jpg` : null;
+}
 
 function mapRow(row: Record<string, unknown>): LiveSession {
+  const streamUrl = (row.stream_url as string) ?? undefined;
+  const img = (streamUrl && ytThumbnail(streamUrl)) ?? DEFAULT_IMG;
   return {
     id: row.id as string,
     title: {
@@ -18,12 +26,12 @@ function mapRow(row: Record<string, unknown>): LiveSession {
       en: (row.title as string) ?? 'Live',
     },
     host: (row.host_name as string) ?? 'KBridge',
-    hostAvatar: u('photo-1494790108377-be9c29b29330'),
+    hostAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=120',
     viewers: (row.viewer_count as number) ?? 0,
-    img: u('photo-1483985988355-763728e1935b'),
+    img,
     status: (row.status as LiveSession['status']) ?? 'live',
     productIds: (row.product_ids as string[]) ?? [],
-    streamUrl: (row.stream_url as string) ?? undefined,
+    streamUrl,
   };
 }
 
@@ -38,6 +46,7 @@ export default function LivePage() {
       .from('live_sessions')
       .select('*')
       .in('status', ['live', 'upcoming'])
+      .not('stream_url', 'is', null)
       .order('created_at', { ascending: false })
       .then(({ data }) => {
         if (data && data.length > 0) {
