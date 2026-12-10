@@ -12,7 +12,7 @@ import { supabase } from '@/lib/auth';
 import { lives as mockLives, fmtPrice } from '@/lib/catalog';
 import { useI18n } from '@/lib/i18n';
 import {
-  fetchOrCreateStore, fetchAllStores, fetchStoreProducts, fetchStoreOrders,
+  fetchMyStore, fetchAllStores, fetchStoreProducts, fetchStoreOrders,
   insertProduct, deleteProduct, updateOrderStatus,
   type Store, type DbProduct, type DbOrder,
 } from '@/lib/db';
@@ -79,7 +79,7 @@ export default function DashboardPage() {
 
   async function loadStoreData() {
     if (!user) return;
-    const store = await fetchOrCreateStore(user.id, user.name);
+    const store = await fetchMyStore(user.id);
     setMyStore(store);
     if (store) {
       const [prods, orders] = await Promise.all([fetchStoreProducts(store.id), fetchStoreOrders(store.id)]);
@@ -471,7 +471,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Modals */}
-      {modal === 'store'   && <StoreModal   onClose={() => setModal(null)} userId={user.id} onSaved={loadStoreData} />}
+      {modal === 'store'   && <StoreModal   onClose={() => setModal(null)} userId={user.id} onSaved={() => { loadStoreData(); setModal(null); }} />}
       {modal === 'product' && <ProductModal onClose={() => setModal(null)} storeId={myStore?.id ?? null} onSaved={loadStoreData} />}
       {modal === 'live'    && <LiveModal    onClose={() => setModal(null)} products={myProducts} onStart={() => setLiveActive(true)} />}
     </main>

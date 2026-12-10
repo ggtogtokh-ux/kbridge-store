@@ -47,13 +47,10 @@ export async function fetchAllStores(): Promise<Store[]> {
   return (data as Store[]) ?? [];
 }
 
-export async function fetchOrCreateStore(userId: string, name: string): Promise<Store | null> {
+export async function fetchMyStore(userId: string): Promise<Store | null> {
   if (!supabase) return null;
-  const { data: existing } = await supabase.from('stores').select('*').eq('owner_id', userId).order('created_at', { ascending: true }).limit(1).maybeSingle();
-  if (existing) return existing as Store;
-  const { data, error } = await supabase.from('stores').insert({ owner_id: userId, name }).select().single();
-  if (error) { console.error('[fetchOrCreateStore]', error); return null; }
-  return data as Store;
+  const { data } = await supabase.from('stores').select('*').eq('owner_id', userId).order('created_at', { ascending: true }).limit(1).maybeSingle();
+  return (data as Store) ?? null;
 }
 
 export async function fetchStoreProducts(storeId: string): Promise<DbProduct[]> {
