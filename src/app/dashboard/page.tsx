@@ -523,9 +523,23 @@ function StoreModal({ onClose, userId, onSaved }: { onClose: () => void; userId:
           <Field label="Дэлгүүрийн нэр (МН)"><input required value={name} onChange={e => setName(e.target.value)} placeholder="SneakersMN" className={inputCls} /></Field>
           <Field label="Дэлгүүрийн нэр (КО)"><input value={nameKo} onChange={e => setNameKo(e.target.value)} placeholder="스니커즈MN" className={inputCls} /></Field>
           <Field label="Ангилал">
-            <select value={category} onChange={e => setCategory(e.target.value)} className={inputCls + ' appearance-none'}>
-              <option value="shoes">Гутал</option><option value="clothing">Хувцас</option><option value="accessories">Аксессуар</option><option value="beauty">Гоо сайхан</option><option value="home">Гэр ахуй</option>
-            </select>
+            <input
+              value={category}
+              onChange={e => setCategory(e.target.value)}
+              list="category-options"
+              placeholder="Хувцас, Гутал..."
+              className={inputCls}
+            />
+            <datalist id="category-options">
+              <option value="Хувцас" />
+              <option value="Гутал" />
+              <option value="Аксессуар" />
+              <option value="Гоо сайхан" />
+              <option value="Гэр ахуй" />
+              <option value="Цүнх" />
+              <option value="Спорт" />
+              <option value="Хүүхдийн хувцас" />
+            </datalist>
           </Field>
         </div>
         {err && <p className="text-xs text-live">{err}</p>}
