@@ -39,6 +39,9 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
   const chatRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const idRef = useRef(100);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const channelRef = useRef<any>(null);
+  const sentRef = useRef(new Set<number>());
 
   const enterFullscreen = () => {
     const el = containerRef.current;
@@ -60,14 +63,35 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
   }, [isLive, items.length]);
 
   useEffect(() => {
+    if (!supabase || !isLive) return;
+    const ch = supabase
+      .channel(`live-chat-${live.id}`)
+      .on('broadcast', { event: 'chat' }, ({ payload }) => {
+        const id = payload.id as number;
+        if (sentRef.current.has(id)) { sentRef.current.delete(id); return; }
+        setMsgs((prev) => [...prev, { id, user: payload.userName as string, text: payload.text as string }]);
+      })
+      .subscribe();
+    channelRef.current = ch;
+    return () => { ch.unsubscribe(); channelRef.current = null; };
+  }, [live.id, isLive]);
+
+  useEffect(() => {
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: 'smooth' });
   }, [msgs]);
 
   const send = () => {
-    const t = draft.trim();
-    if (!t) return;
-    setMsgs((m) => [...m, { id: idRef.current++, user: '__me__', text: t }]);
+    const text = draft.trim();
+    if (!text) return;
+    const id = idRef.current++;
+    sentRef.current.add(id);
+    setMsgs((prev) => [...prev, { id, user: '__me__', text }]);
     setDraft('');
+    channelRef.current?.send({
+      type: 'broadcast',
+      event: 'chat',
+      payload: { id, userName: user?.name ?? 'Зочин', text },
+    });
   };
   const heart = () => {
     const id = idRef.current++;
