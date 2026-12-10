@@ -65,8 +65,9 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
 
   useEffect(() => {
     if (!supabase || !isLive) return;
+
     const ch = supabase
-      .channel(`live-chat-${live.id}`)
+      .channel(`live-chat-${live.id}`, { config: { presence: { key: user?.id ?? 'anon' } } })
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
         const id = payload.id as number;
         if (sentRef.current.has(id)) { sentRef.current.delete(id); return; }
@@ -75,10 +76,22 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
       .on('broadcast', { event: 'pin' }, ({ payload }) => {
         setPinnedChat(payload.msg ? { text: payload.msg.text as string, userName: payload.msg.userName as string } : null);
       })
-      .subscribe();
+      .on('presence', { event: 'sync' }, () => {
+        // Late joiner: read current pin state from any host presence
+        type P = { pinned?: { text: string; userName: string } | null };
+        const state = ch.presenceState<P>();
+        const pinned = Object.values(state).flat().find((p) => p.pinned !== undefined)?.pinned;
+        if (pinned) setPinnedChat(pinned);
+      })
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          await ch.track({ pinned: undefined });
+        }
+      });
+
     channelRef.current = ch;
     return () => { ch.unsubscribe(); channelRef.current = null; };
-  }, [live.id, isLive]);
+  }, [live.id, isLive, user?.id]);
 
   useEffect(() => {
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: 'smooth' });
@@ -101,10 +114,12 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
     const pinned = { text: msg.text, userName: msg.user === '__me__' ? (user?.name ?? 'Зочин') : msg.user };
     setPinnedChat(pinned);
     channelRef.current?.send({ type: 'broadcast', event: 'pin', payload: { msg: pinned } });
+    channelRef.current?.track({ pinned });
   };
   const unpinMsg = () => {
     setPinnedChat(null);
     channelRef.current?.send({ type: 'broadcast', event: 'pin', payload: { msg: null } });
+    channelRef.current?.track({ pinned: null });
   };
 
   const heart = () => {
