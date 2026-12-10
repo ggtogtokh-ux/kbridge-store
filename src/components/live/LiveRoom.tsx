@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Eye, Heart, Share2, Send, ChevronLeft, Bell, Play, Volume2, VolumeX, Maximize2, Square, Trash2, Pin, X } from 'lucide-react';
+import { Eye, Heart, Share2, Send, ChevronLeft, Bell, Play, Volume2, VolumeX, Maximize2, Square, Trash2, Pin, X, ShoppingBag, ChevronRight, Check } from 'lucide-react';
 import { useCart } from '@/lib/cart';
 import { fmtPrice, fmtSchedule, fmtViewers, type LiveSession, type Product } from '@/lib/catalog';
 import LiveBadge from '@/components/ui/LiveBadge';
@@ -10,6 +10,7 @@ import VideoPlayer from './VideoPlayer';
 import { useI18n } from '@/lib/i18n';
 import { useAuth, supabase } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
+import { createOrder } from '@/lib/db';
 
 type Msg = { id: number; user: string; text: string; kind?: 'order' | 'host' };
 
@@ -37,6 +38,12 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
   const [muted, setMuted] = useState(true);
   const [reminded, setReminded] = useState(false);
   const [pinnedChat, setPinnedChat] = useState<{ text: string; userName: string } | null>(null);
+  const [showSheet, setShowSheet] = useState(false);
+  const [sheetProduct, setSheetProduct] = useState<Product | null>(null);
+  const [orderProduct, setOrderProduct] = useState<Product | null>(null);
+  const [orderForm, setOrderForm] = useState({ name: user?.name ?? '', phone: '', address: '' });
+  const [ordering, setOrdering] = useState(false);
+  const [orderDone, setOrderDone] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const idRef = useRef(100);
@@ -303,13 +310,24 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
           )}
         </div>
 
-        {/* mobile chat input — directly under the stream */}
+        {/* mobile bottom bar: product button + chat input */}
         {isLive && (
-          <form onSubmit={(e) => { e.preventDefault(); send(); }} className="lg:hidden -mt-2 flex border-b border-ink/30 focus-within:border-ink">
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t.ask}
-              className="flex-1 bg-transparent py-3 text-sm outline-none placeholder:text-mute" />
-            <button type="submit" className="px-2 text-stone" aria-label={t.send}><Send size={16} strokeWidth={1.5} /></button>
-          </form>
+          <div className="lg:hidden -mt-2 flex items-center border-b border-ink/30">
+            {items.length > 0 && (
+              <button
+                onClick={() => setShowSheet(true)}
+                className="shrink-0 flex items-center gap-1.5 h-11 px-3 bg-gold/90 hover:bg-gold text-ink text-[11px] font-semibold transition-colors"
+              >
+                <ShoppingBag size={13} />
+                <span>라이브 상품 {items.length}</span>
+              </button>
+            )}
+            <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex-1 flex focus-within:border-ink">
+              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t.ask}
+                className="flex-1 bg-transparent px-3 py-3 text-sm outline-none placeholder:text-mute" />
+              <button type="submit" className="px-2 text-stone" aria-label={t.send}><Send size={16} strokeWidth={1.5} /></button>
+            </form>
+          </div>
         )}
 
         {/* ───── PRODUCTS ───── */}
@@ -502,6 +520,175 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
             className="flex-1 bg-transparent py-3 text-sm outline-none placeholder:text-mute" />
           <button type="submit" className="px-2 text-stone" aria-label={t.send}><Send size={16} strokeWidth={1.5} /></button>
         </form>
+      )}
+
+      {/* ── Product Sheet (mobile bottom drawer) ── */}
+      {showSheet && (
+        <div className="fixed inset-0 z-40 flex flex-col justify-end">
+          <div className="absolute inset-0 bg-ink/50" onClick={() => { setShowSheet(false); setSheetProduct(null); }} />
+          <div className="relative bg-ivory rounded-t-2xl max-h-[80vh] flex flex-col z-10">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-line">
+              {sheetProduct ? (
+                <button onClick={() => setSheetProduct(null)} className="flex items-center gap-1 text-sm text-stone">
+                  <ChevronLeft size={16} /> 목록으로
+                </button>
+              ) : (
+                <span className="text-sm font-medium">라이브 상품 {items.length}</span>
+              )}
+              <button onClick={() => { setShowSheet(false); setSheetProduct(null); }}><X size={18} className="text-stone" /></button>
+            </div>
+
+            {!sheetProduct ? (
+              /* Product list */
+              <div className="overflow-y-auto flex-1 divide-y divide-line">
+                {items.map((item, i) => (
+                  <button
+                    key={item.id}
+                    onClick={() => setSheetProduct(item)}
+                    className="w-full flex items-center gap-4 px-5 py-4 hover:bg-sand/50 transition-colors text-left"
+                  >
+                    <span className="w-7 h-7 rounded-full bg-gold flex items-center justify-center text-[11px] font-bold text-ink shrink-0">
+                      #{i + 1}
+                    </span>
+                    <div className="w-14 h-[72px] bg-sand overflow-hidden shrink-0">
+                      {item.img && <img src={item.img} alt="" className="w-full h-full object-cover" />}
+                    </div>
+                    <div className="flex-1 min-w-0 text-left">
+                      <p className="text-[13px] font-medium truncate">{item.name}</p>
+                      <p className="text-[13px] tabular-nums mt-1">{fmtPrice(item.price)}</p>
+                      {item.orig && <p className="text-[11px] text-mute line-through">{fmtPrice(item.orig)}</p>}
+                      {item.freeShipping && <p className="text-[10px] text-emerald-600 mt-0.5">무료배송</p>}
+                    </div>
+                    <ChevronRight size={16} className="text-mute shrink-0" />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              /* Product detail */
+              <div className="overflow-y-auto flex-1">
+                <div className="aspect-square bg-sand max-h-64 overflow-hidden">
+                  {sheetProduct.img && <img src={sheetProduct.img} alt={sheetProduct.name} className="w-full h-full object-cover" />}
+                </div>
+                <div className="p-5 space-y-3">
+                  <p className="text-[11px] text-stone uppercase tracking-widest">{sheetProduct.brand}</p>
+                  <h3 className="display text-2xl">{sheetProduct.name}</h3>
+                  <div className="flex items-baseline gap-3">
+                    <span className="text-xl tabular-nums text-live font-medium">{fmtPrice(sheetProduct.price)}</span>
+                    {sheetProduct.orig && <span className="text-sm text-mute line-through">{fmtPrice(sheetProduct.orig)}</span>}
+                  </div>
+                  {sheetProduct.freeShipping && (
+                    <p className="text-xs text-emerald-600 flex items-center gap-1"><Check size={12} /> 무료배송</p>
+                  )}
+                  <p className="text-xs text-stone">{t.stock(sheetProduct.stock)}</p>
+                </div>
+                <div className="px-5 pb-8 flex gap-3">
+                  <button
+                    onClick={() => { buy(sheetProduct); setShowSheet(false); setSheetProduct(null); }}
+                    className="flex-1 btn btn-line h-12 text-sm"
+                  >
+                    {t.add}
+                  </button>
+                  <button
+                    onClick={() => { setOrderProduct(sheetProduct); setShowSheet(false); setSheetProduct(null); }}
+                    className="flex-1 btn btn-ink h-12 text-sm"
+                  >
+                    구매하기
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Order Modal ── */}
+      {orderProduct && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
+          <div className="absolute inset-0 bg-ink/50" onClick={() => { if (!ordering) { setOrderProduct(null); setOrderDone(false); } }} />
+          <div className="relative bg-ivory w-full sm:max-w-md sm:mx-4 max-h-[90vh] overflow-y-auto z-10">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-line">
+              <span className="text-sm font-medium">주문하기</span>
+              {!ordering && <button onClick={() => { setOrderProduct(null); setOrderDone(false); }}><X size={18} className="text-stone" /></button>}
+            </div>
+            {orderDone ? (
+              <div className="p-8 text-center">
+                <div className="w-14 h-14 rounded-full bg-emerald-50 flex items-center justify-center mx-auto mb-4">
+                  <Check size={28} className="text-emerald-500" />
+                </div>
+                <p className="display text-xl mb-2">Захиалга илгээгдлээ</p>
+                <p className="text-sm text-stone mb-6">Захиалга хүлээн авлаа. Удахгүй холбогдох болно.</p>
+                <button onClick={() => { setOrderProduct(null); setOrderDone(false); }} className="btn btn-ink h-11 px-8 text-sm">Хаах</button>
+              </div>
+            ) : (
+              <div className="p-5 space-y-4">
+                <div className="flex items-center gap-4 p-3 bg-sand">
+                  {orderProduct.img && <img src={orderProduct.img} alt="" className="w-14 h-[72px] object-cover shrink-0" />}
+                  <div>
+                    <p className="text-xs text-stone">{orderProduct.brand}</p>
+                    <p className="text-sm font-medium">{orderProduct.name}</p>
+                    <p className="text-sm tabular-nums mt-0.5 text-live">{fmtPrice(orderProduct.price)}</p>
+                  </div>
+                </div>
+                <div className="space-y-3">
+                  <div>
+                    <label className="eyebrow block mb-1.5">이름 (Нэр)</label>
+                    <input
+                      value={orderForm.name}
+                      onChange={e => setOrderForm(f => ({ ...f, name: e.target.value }))}
+                      placeholder="홍길동"
+                      className="w-full border border-line focus:border-ink outline-none px-3 h-10 text-sm bg-transparent"
+                    />
+                  </div>
+                  <div>
+                    <label className="eyebrow block mb-1.5">전화번호 (Утас)</label>
+                    <input
+                      value={orderForm.phone}
+                      onChange={e => setOrderForm(f => ({ ...f, phone: e.target.value }))}
+                      placeholder="010-0000-0000"
+                      className="w-full border border-line focus:border-ink outline-none px-3 h-10 text-sm bg-transparent"
+                    />
+                  </div>
+                  <div>
+                    <label className="eyebrow block mb-1.5">주소 (Хаяг)</label>
+                    <input
+                      value={orderForm.address}
+                      onChange={e => setOrderForm(f => ({ ...f, address: e.target.value }))}
+                      placeholder="서울시 강남구..."
+                      className="w-full border border-line focus:border-ink outline-none px-3 h-10 text-sm bg-transparent"
+                    />
+                  </div>
+                </div>
+                <button
+                  disabled={ordering || !orderForm.name || !orderForm.phone}
+                  onClick={async () => {
+                    setOrdering(true);
+                    await createOrder({
+                      user_id: user?.id ?? null,
+                      product_id: orderProduct.id,
+                      store_id: orderProduct.storeId ?? null,
+                      live_id: isLive ? live.id : null,
+                      quantity: 1,
+                      price: orderProduct.price,
+                      status: 'pending',
+                      customer_name: orderForm.name || null,
+                      phone: orderForm.phone || null,
+                      address: orderForm.address || null,
+                    });
+                    setOrdering(false);
+                    setOrderDone(true);
+                    if (isLive) setMsgs(m => [...m, { id: idRef.current++, user: '__me__', text: orderProduct.name, kind: 'order' }]);
+                  }}
+                  className="btn btn-ink w-full h-12 text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {ordering
+                    ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" />
+                    : '주문 확인'
+                  }
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

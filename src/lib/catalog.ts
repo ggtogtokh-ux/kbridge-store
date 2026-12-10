@@ -29,6 +29,8 @@ export type Product = {
   desc: L;
   sizes?: string[];
   stock: number;
+  freeShipping?: boolean;
+  storeId?: string;
 };
 
 const u = (id: string, w = 900) => `https://images.unsplash.com/${id}?w=${w}&q=85&auto=format&fit=crop`;

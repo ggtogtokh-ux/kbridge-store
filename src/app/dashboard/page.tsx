@@ -3,14 +3,19 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  BarChart2, Package, Radio, TrendingUp, Store,
+  BarChart2, Package, Radio, TrendingUp, Store as StoreIcon,
   Plus, Edit2, Trash2, Play, Square, Eye,
   ChevronDown, X, Check, Upload, AlertCircle, Users,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/auth';
-import { products as mockProducts, lives as mockLives, fmtPrice } from '@/lib/catalog';
+import { lives as mockLives, fmtPrice } from '@/lib/catalog';
 import { useI18n } from '@/lib/i18n';
+import {
+  fetchOrCreateStore, fetchStoreProducts, fetchStoreOrders,
+  insertProduct, deleteProduct, updateOrderStatus,
+  type Store, type DbProduct, type DbOrder,
+} from '@/lib/db';
 
 type Tab = 'overview' | 'stores' | 'products' | 'live' | 'orders';
 
@@ -19,7 +24,7 @@ const mockStats = [
   { label: 'Энэ сарын орлого', value: '₮ 12,480,000', delta: '+18%', up: true, sub: '127 захиалга' },
   { label: 'Нийт дэлгүүр', value: '8', delta: '+2 энэ сард', up: true, sub: 'идэвхтэй' },
   { label: 'Одоогийн үзэгчид', value: '3.2K', delta: '4 лайв явагдаж байна', up: true, sub: 'шууд' },
-  { label: 'Нийт бараа', value: mockProducts.length.toString(), delta: `${mockLives.length} лайвд`, up: true, sub: 'идэвхтэй' },
+  { label: 'Нийт бараа', value: '—', delta: `${mockLives.length} лайвд`, up: true, sub: 'идэвхтэй' },
 ];
 
 const mockStores = [
@@ -57,6 +62,9 @@ export default function DashboardPage() {
   const [storeFilter, setStoreFilter] = useState('all');
   type DbSession = { id: string; title: string; created_at: string; stream_url: string; status: string; ended_at: string | null };
   const [dbSessions, setDbSessions] = useState<DbSession[]>([]);
+  const [myStore, setMyStore] = useState<Store | null>(null);
+  const [myProducts, setMyProducts] = useState<DbProduct[]>([]);
+  const [myOrders, setMyOrders] = useState<DbOrder[]>([]);
 
   function fetchSessions() {
     if (!supabase) return;
@@ -68,7 +76,19 @@ export default function DashboardPage() {
       .then(({ data }) => { if (data) setDbSessions(data as DbSession[]); });
   }
 
+  async function loadStoreData() {
+    if (!user) return;
+    const store = await fetchOrCreateStore(user.id, user.name);
+    setMyStore(store);
+    if (store) {
+      const [prods, orders] = await Promise.all([fetchStoreProducts(store.id), fetchStoreOrders(store.id)]);
+      setMyProducts(prods);
+      setMyOrders(orders);
+    }
+  }
+
   useEffect(() => { fetchSessions(); }, [modal]);
+  useEffect(() => { if (!loading && user) loadStoreData(); }, [user, loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function endSession(id: string) {
     if (!supabase) return;
@@ -99,7 +119,7 @@ export default function DashboardPage() {
 
   const tabs: [Tab, React.ReactNode, string][] = [
     ['overview',  <BarChart2 size={14} />, t.tabs.overview],
-    ...(isAdmin ? [['stores', <Store size={14} />, t.tabs.stores] as [Tab, React.ReactNode, string]] : []),
+    ...(isAdmin ? [['stores', <StoreIcon size={14} />, t.tabs.stores] as [Tab, React.ReactNode, string]] : []),
     ['products', <Package size={14} />, t.tabs.products],
     ['live',     <Radio size={14} />,   t.tabs.live],
     ['orders',   <TrendingUp size={14} />, t.tabs.orders],
@@ -120,7 +140,7 @@ export default function DashboardPage() {
           <div className="flex flex-wrap gap-3">
             {isAdmin && (
               <button onClick={() => setModal('store')} className="btn btn-line h-10 px-5 text-xs flex items-center gap-2">
-                <Store size={14} /> {t.addStore}
+                <StoreIcon size={14} /> {t.addStore}
               </button>
             )}
             <button onClick={() => setModal('live')} className="btn btn-line h-10 px-5 text-xs flex items-center gap-2">
@@ -169,7 +189,7 @@ export default function DashboardPage() {
                   {mockStores.map(s => (
                     <div key={s.id} className="flex items-center gap-5 py-4">
                       <div className="w-10 h-10 bg-sand flex items-center justify-center shrink-0">
-                        <Store size={18} strokeWidth={1.25} className="text-stone" />
+                        <StoreIcon size={18} strokeWidth={1.25} className="text-stone" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium">{s.name}</p>
@@ -189,17 +209,20 @@ export default function DashboardPage() {
             <div>
               <h2 className="display text-xl mb-5">{t.productsTitle}</h2>
               <div className="border-y border-line divide-y divide-line">
-                {mockProducts.slice(0, 5).map((p, i) => (
+                {myProducts.slice(0, 5).map((p: DbProduct, i: number) => (
                   <div key={p.id} className="flex items-center gap-5 py-4">
                     <span className="display text-2xl text-mute w-7 shrink-0">{i + 1}</span>
-                    <img src={p.img} alt="" className="w-10 h-14 object-cover bg-sand shrink-0" />
+                    {p.img_url
+                      ? <img src={p.img_url} alt="" className="w-10 h-14 object-cover bg-sand shrink-0" />
+                      : <div className="w-10 h-14 bg-sand shrink-0" />
+                    }
                     <div className="flex-1 min-w-0">
                       <p className="text-sm">{p.name}</p>
-                      <p className="text-xs text-stone mt-0.5">{p.brand}</p>
+                      {p.name_ko && <p className="text-xs text-stone mt-0.5">{p.name_ko}</p>}
                     </div>
                     <div className="text-right shrink-0">
                       <p className="text-sm tabular-nums">{fmtPrice(p.price)}</p>
-                      <p className="text-xs text-stone mt-0.5">{t.sold(Math.floor(Math.random() * 30 + 5))}</p>
+                      <p className="text-xs text-stone mt-0.5">{t.stock(p.stock)}</p>
                     </div>
                   </div>
                 ))}
@@ -254,31 +277,44 @@ export default function DashboardPage() {
         {tab === 'products' && (
           <div>
             <div className="flex items-center justify-between mb-6">
-              <p className="text-sm text-stone">{t.productCount(mockProducts.length)}</p>
+              <p className="text-sm text-stone">{t.productCount(myProducts.length)}</p>
               <button onClick={() => setModal('product')} className="btn btn-ink h-9 px-4 text-xs flex items-center gap-2">
                 <Plus size={13} /> {t.add}
               </button>
             </div>
-            <div className="border-y border-line divide-y divide-line">
-              {mockProducts.map(p => (
-                <div key={p.id} className="flex items-center gap-5 py-4">
-                  <img src={p.img} alt="" className="w-12 h-16 object-cover bg-sand shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs text-stone mb-0.5" style={{ fontSize: 10, letterSpacing: '0.15em', textTransform: 'uppercase' }}>{p.brand}</p>
-                    <p className="text-sm truncate">{p.name}</p>
-                    <p className="text-xs text-stone mt-0.5">{p.cat} · {t.stock(p.stock)}</p>
+            {myProducts.length === 0 ? (
+              <div className="border border-dashed border-line py-16 text-center text-stone text-sm">
+                Бараа байхгүй байна. Дээрх товчоор нэмнэ үү.
+              </div>
+            ) : (
+              <div className="border-y border-line divide-y divide-line">
+                {myProducts.map(p => (
+                  <div key={p.id} className="flex items-center gap-5 py-4">
+                    {p.img_url
+                      ? <img src={p.img_url} alt="" className="w-12 h-16 object-cover bg-sand shrink-0" />
+                      : <div className="w-12 h-16 bg-sand shrink-0 flex items-center justify-center"><Package size={18} className="text-stone" /></div>
+                    }
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm truncate">{p.name}</p>
+                      {p.name_ko && <p className="text-xs text-stone mt-0.5">{p.name_ko}</p>}
+                      <p className="text-xs text-stone mt-0.5">{t.stock(p.stock)} {p.free_shipping && '· 무료배송'}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-sm tabular-nums">{fmtPrice(p.price)}</p>
+                      {p.original_price && <p className="text-xs text-mute line-through mt-0.5">{fmtPrice(p.original_price)}</p>}
+                    </div>
+                    <div className="flex gap-1 shrink-0">
+                      <button
+                        onClick={async () => { if (confirm(t.deleteConfirm)) { await deleteProduct(p.id); loadStoreData(); } }}
+                        className="p-2 text-stone hover:text-live transition-colors"
+                      >
+                        <Trash2 size={14} strokeWidth={1.5} />
+                      </button>
+                    </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-sm tabular-nums">{fmtPrice(p.price)}</p>
-                    {p.orig && <p className="text-xs text-mute line-through mt-0.5">{fmtPrice(p.orig)}</p>}
-                  </div>
-                  <div className="flex gap-1 shrink-0">
-                    <button className="p-2 text-stone hover:text-ink transition-colors"><Edit2 size={14} strokeWidth={1.5} /></button>
-                    <button className="p-2 text-stone hover:text-live transition-colors"><Trash2 size={14} strokeWidth={1.5} /></button>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -388,43 +424,48 @@ export default function DashboardPage() {
         {tab === 'orders' && (
           <div>
             <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-              <p className="text-sm text-stone">{t.ordersCount(filteredOrders.length)}</p>
-              {isAdmin && (
-                <select
-                  value={storeFilter}
-                  onChange={e => setStoreFilter(e.target.value)}
-                  className="border border-line bg-transparent text-sm px-3 h-9 outline-none"
-                >
-                  <option value="all">{t.allStores}</option>
-                  {mockStores.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
-                </select>
-              )}
+              <p className="text-sm text-stone">{t.ordersCount(myOrders.length)}</p>
             </div>
-            <div className="border-y border-line divide-y divide-line">
-              {filteredOrders.map(o => (
-                <div key={o.id} className="flex items-center gap-4 py-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-sm">{o.customer}</p>
-                      {isAdmin && <span className="text-xs text-stone bg-sand px-2 py-0.5">{o.store}</span>}
+            {myOrders.length === 0 ? (
+              <div className="border border-dashed border-line py-16 text-center text-stone text-sm">
+                Захиалга байхгүй байна.
+              </div>
+            ) : (
+              <div className="border-y border-line divide-y divide-line">
+                {myOrders.map(o => (
+                  <div key={o.id} className="flex items-center gap-4 py-4">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm">{o.customer_name ?? 'Зочин'}</p>
+                      <p className="text-xs text-stone mt-0.5">
+                        {(o.product as unknown as { name?: string })?.name ?? '—'} · {o.phone ?? ''} · {new Date(o.created_at).toLocaleDateString('mn-MN')}
+                      </p>
+                      {o.address && <p className="text-xs text-mute mt-0.5 truncate">{o.address}</p>}
                     </div>
-                    <p className="text-xs text-stone mt-0.5">{o.item} · {o.id} · {o.date}</p>
+                    <p className="text-sm tabular-nums shrink-0">{fmtPrice(o.price)}</p>
+                    <select
+                      value={o.status}
+                      onChange={async e => {
+                        await updateOrderStatus(o.id, e.target.value as DbOrder['status']);
+                        loadStoreData();
+                      }}
+                      className={`text-xs px-2 py-1 shrink-0 border-0 outline-none cursor-pointer ${statusCls[o.status] ?? 'bg-sand text-stone'}`}
+                    >
+                      {(['pending','confirmed','shipping','delivered','cancelled'] as const).map(s => (
+                        <option key={s} value={s}>{t.orderStatus[s]}</option>
+                      ))}
+                    </select>
                   </div>
-                  <p className="text-sm tabular-nums shrink-0">{fmtPrice(o.price)}</p>
-                  <span className={`text-xs px-2.5 py-1 shrink-0 ${statusCls[o.status] ?? 'bg-sand text-stone'}`}>
-                    {t.orderStatus[o.status as keyof typeof t.orderStatus] ?? o.status}
-                  </span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
 
       {/* Modals */}
-      {modal === 'store'   && <StoreModal   onClose={() => setModal(null)} />}
-      {modal === 'product' && <ProductModal onClose={() => setModal(null)} stores={mockStores} />}
-      {modal === 'live'    && <LiveModal    onClose={() => setModal(null)} stores={mockStores} onStart={(id) => { setLiveActive(true); }} />}
+      {modal === 'store'   && <StoreModal   onClose={() => setModal(null)} userId={user.id} onSaved={loadStoreData} />}
+      {modal === 'product' && <ProductModal onClose={() => setModal(null)} storeId={myStore?.id ?? null} onSaved={loadStoreData} />}
+      {modal === 'live'    && <LiveModal    onClose={() => setModal(null)} products={myProducts} onStart={() => setLiveActive(true)} />}
     </main>
   );
 }
@@ -457,28 +498,39 @@ const inputCls = 'w-full border border-line focus:border-ink outline-none px-3 h
 const textareaCls = 'w-full border border-line focus:border-ink outline-none px-3 py-2.5 text-sm bg-transparent resize-none transition-colors';
 
 /* ── Store modal ── */
-function StoreModal({ onClose }: { onClose: () => void }) {
-  const [saved, setSaved] = useState(false);
+function StoreModal({ onClose, userId, onSaved }: { onClose: () => void; userId: string; onSaved: () => void }) {
+  const [name, setName] = useState('');
+  const [nameKo, setNameKo] = useState('');
+  const [category, setCategory] = useState('clothing');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase || !name) return;
+    setSaving(true); setErr('');
+    const { error } = await supabase.from('stores').insert({ owner_id: userId, name, name_ko: nameKo || null, category });
+    setSaving(false);
+    if (error) { setErr(error.message); return; }
+    onSaved();
+    onClose();
+  }
+
   return (
     <ModalShell title="Дэлгүүр нэмэх" onClose={onClose}>
-      <form className="p-6 space-y-4" onSubmit={e => { e.preventDefault(); setSaved(true); setTimeout(onClose, 1200); }}>
+      <form className="p-6 space-y-4" onSubmit={handleSubmit}>
         <div className="grid grid-cols-2 gap-4">
-          <Field label="Дэлгүүрийн нэр (МН)"><input required placeholder="SneakersMN" className={inputCls} /></Field>
-          <Field label="Дэлгүүрийн нэр (КО)"><input placeholder="스니커즈MN" className={inputCls} /></Field>
+          <Field label="Дэлгүүрийн нэр (МН)"><input required value={name} onChange={e => setName(e.target.value)} placeholder="SneakersMN" className={inputCls} /></Field>
+          <Field label="Дэлгүүрийн нэр (КО)"><input value={nameKo} onChange={e => setNameKo(e.target.value)} placeholder="스니커즈MN" className={inputCls} /></Field>
           <Field label="Ангилал">
-            <select className={inputCls + ' appearance-none'}>
-              <option>shoes</option><option>clothing</option><option>accessories</option><option>beauty</option><option>home</option>
+            <select value={category} onChange={e => setCategory(e.target.value)} className={inputCls + ' appearance-none'}>
+              <option value="shoes">Гутал</option><option value="clothing">Хувцас</option><option value="accessories">Аксессуар</option><option value="beauty">Гоо сайхан</option><option value="home">Гэр ахуй</option>
             </select>
           </Field>
-          <Field label="Эзэмшигчийн и-мэйл"><input type="email" required placeholder="seller@example.com" className={inputCls} /></Field>
         </div>
-        <Field label="Тайлбар"><textarea rows={2} className={textareaCls} /></Field>
-        <div className="border-2 border-dashed border-line h-24 flex items-center justify-center gap-2 cursor-pointer hover:border-ink transition-colors">
-          <Upload size={16} strokeWidth={1.25} className="text-mute" />
-          <span className="text-xs text-stone">Лого байршуулах</span>
-        </div>
-        <button type="submit" className={`btn w-full h-11 text-xs flex items-center justify-center gap-2 ${saved ? 'btn-line' : 'btn-ink'}`}>
-          {saved ? <><Check size={14} /> Хадгалагдлаа</> : 'Дэлгүүр нэмэх'}
+        {err && <p className="text-xs text-live">{err}</p>}
+        <button type="submit" disabled={saving || !name} className="btn btn-ink w-full h-11 text-xs flex items-center justify-center gap-2 disabled:opacity-50">
+          {saving ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" /> : 'Дэлгүүр нэмэх'}
         </button>
       </form>
     </ModalShell>
@@ -486,39 +538,65 @@ function StoreModal({ onClose }: { onClose: () => void }) {
 }
 
 /* ── Product modal ── */
-function ProductModal({ onClose, stores }: { onClose: () => void; stores: typeof mockStores }) {
-  const [saved, setSaved] = useState(false);
+function ProductModal({ onClose, storeId, onSaved }: { onClose: () => void; storeId: string | null; onSaved: () => void }) {
+  const [name, setName] = useState('');
+  const [nameKo, setNameKo] = useState('');
+  const [price, setPrice] = useState('');
+  const [origPrice, setOrigPrice] = useState('');
+  const [stock, setStock] = useState('');
+  const [imgUrl, setImgUrl] = useState('');
+  const [description, setDescription] = useState('');
+  const [freeShipping, setFreeShipping] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!storeId) { setErr('Эхлээд дэлгүүр үүсгэнэ үү.'); return; }
+    if (!name || !price) return;
+    setSaving(true); setErr('');
+    const result = await insertProduct({
+      store_id: storeId,
+      name,
+      name_ko: nameKo || null,
+      price: parseInt(price),
+      original_price: origPrice ? parseInt(origPrice) : null,
+      stock: stock ? parseInt(stock) : 0,
+      img_url: imgUrl || null,
+      description: description || null,
+      free_shipping: freeShipping,
+    });
+    setSaving(false);
+    if (!result) { setErr('Хадгалахад алдаа гарлаа.'); return; }
+    onSaved();
+    onClose();
+  }
+
   return (
     <ModalShell title="Бараа нэмэх" onClose={onClose}>
-      <form className="p-6 space-y-4" onSubmit={e => { e.preventDefault(); setSaved(true); setTimeout(onClose, 1200); }}>
-        <div className="border-2 border-dashed border-line h-28 flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:border-ink transition-colors">
-          <Upload size={18} strokeWidth={1.25} className="text-mute" />
-          <span className="text-xs text-stone">Зураг байршуулах (JPG, PNG, WebP)</span>
-        </div>
+      <form className="p-6 space-y-4" onSubmit={handleSubmit}>
+        <Field label="Зургийн URL">
+          <input value={imgUrl} onChange={e => setImgUrl(e.target.value)} placeholder="https://..." className={inputCls} />
+          {imgUrl && <img src={imgUrl} alt="" className="mt-2 w-full h-32 object-cover bg-sand" />}
+        </Field>
         <div className="grid grid-cols-2 gap-4">
-          <Field label="Дэлгүүр">
-            <select required className={inputCls + ' appearance-none'}>
-              <option value="">— сонгох —</option>
-              {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+          <Field label="Нэр (МН)"><input required value={name} onChange={e => setName(e.target.value)} placeholder="20번 백조패딩" className={inputCls} /></Field>
+          <Field label="Нэр (КО)"><input value={nameKo} onChange={e => setNameKo(e.target.value)} placeholder="백조패딩" className={inputCls} /></Field>
+          <Field label="Үнэ (₮)"><input type="number" required value={price} onChange={e => setPrice(e.target.value)} placeholder="224000" className={inputCls} /></Field>
+          <Field label="Хуучин үнэ (₮)"><input type="number" value={origPrice} onChange={e => setOrigPrice(e.target.value)} placeholder="280000" className={inputCls} /></Field>
+          <Field label="Нөөц (ширхэг)"><input type="number" value={stock} onChange={e => setStock(e.target.value)} placeholder="20" className={inputCls} /></Field>
+          <Field label="Хүргэлт">
+            <label className="flex items-center gap-2 h-10 cursor-pointer">
+              <input type="checkbox" checked={freeShipping} onChange={e => setFreeShipping(e.target.checked)} className="w-4 h-4" />
+              <span className="text-sm">Үнэгүй хүргэлт</span>
+            </label>
           </Field>
-          <Field label="Ангилал">
-            <select className={inputCls + ' appearance-none'}>
-              <option>shoes</option><option>clothing</option><option>accessories</option><option>beauty</option><option>home</option>
-            </select>
-          </Field>
-          <Field label="Нэр (МН)"><input required placeholder="Air Max 270" className={inputCls} /></Field>
-          <Field label="Нэр (КО)"><input placeholder="에어맥스 270" className={inputCls} /></Field>
-          <Field label="Брэнд"><input required placeholder="Nike" className={inputCls} /></Field>
-          <Field label="Хэмжээнүүд"><input placeholder="38, 39, 40, 41, 42" className={inputCls} /></Field>
-          <Field label="Үнэ (₮)"><input type="number" required placeholder="299000" className={inputCls} /></Field>
-          <Field label="Лайв үнэ (₮)"><input type="number" placeholder="249000" className={inputCls} /></Field>
-          <Field label="Нөөц (ширхэг)"><input type="number" placeholder="20" className={inputCls} /></Field>
         </div>
-        <Field label="Тайлбар (МН)"><textarea rows={2} className={textareaCls} /></Field>
-        <Field label="Тайлбар (КО)"><textarea rows={2} className={textareaCls} /></Field>
-        <button type="submit" className={`btn w-full h-11 text-xs flex items-center justify-center gap-2 ${saved ? 'btn-line' : 'btn-ink'}`}>
-          {saved ? <><Check size={14} /> Хадгалагдлаа</> : 'Бараа нэмэх'}
+        <Field label="Тайлбар"><textarea rows={2} value={description} onChange={e => setDescription(e.target.value)} placeholder="Бараагийн тайлбар..." className={textareaCls} /></Field>
+        {!storeId && <p className="text-xs text-live">Дэлгүүр байхгүй байна. Эхлээд дэлгүүр нэмнэ үү.</p>}
+        {err && <p className="text-xs text-live">{err}</p>}
+        <button type="submit" disabled={saving || !name || !price || !storeId} className="btn btn-ink w-full h-11 text-xs flex items-center justify-center gap-2 disabled:opacity-50">
+          {saving ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" /> : 'Бараа нэмэх'}
         </button>
       </form>
     </ModalShell>
@@ -526,13 +604,13 @@ function ProductModal({ onClose, stores }: { onClose: () => void; stores: typeof
 }
 
 /* ── Live modal ── */
-function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: typeof mockStores; onStart: (id: string) => void }) {
+function LiveModal({ onClose, products, onStart }: { onClose: () => void; products: DbProduct[]; onStart: () => void }) {
   const { d } = useI18n();
   const lm = d.dashboard.liveModal;
   const [step, setStep] = useState<'setup' | 'streaming'>('setup');
   const [title, setTitle] = useState('');
   const [titleKo, setTitleKo] = useState('');
-  const [storeId, setStoreId] = useState(stores[0]?.id ?? '');
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [streamUrl, setStreamUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [liveId, setLiveId] = useState('');
@@ -555,6 +633,7 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
         title_ko: titleKo || null,
         status: 'live',
         stream_url: streamUrl || null,
+        product_ids: selectedProductIds,
       })
       .select('id')
       .single();
@@ -565,7 +644,7 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
     }
     setLiveId(data.id);
     setStep('streaming');
-    onStart(data.id);
+    onStart();
   }
 
   async function handleEnd() {
@@ -586,9 +665,11 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
       {step === 'setup' ? (
         <div className="p-6 space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <Field label={lm.storeLabel}>
-              <select value={storeId} onChange={e => setStoreId(e.target.value)} className={inputCls + ' appearance-none'}>
-                {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            <Field label={lm.platformLabel}>
+              <select className={inputCls + ' appearance-none'} value={platform} onChange={e => setPlatform(e.target.value)}>
+                <option value="restream">{lm.platforms.restream}</option>
+                <option value="obs">{lm.platforms.obs}</option>
+                <option value="streamyard">{lm.platforms.streamyard}</option>
               </select>
             </Field>
             <Field label={lm.platformLabel}>
@@ -615,11 +696,22 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
             <p className="text-xs text-stone mt-1">{lm.urlHint}</p>
           </Field>
           <Field label={lm.productsLabel}>
-            <div className="border border-line p-3 max-h-40 overflow-y-auto space-y-2 mt-1.5">
-              {mockProducts.slice(0, 8).map(p => (
+            <div className="border border-line p-3 max-h-44 overflow-y-auto space-y-2 mt-1.5">
+              {products.length === 0 && <p className="text-xs text-stone py-2">Бараа байхгүй. Эхлээд бараа нэмнэ үү.</p>}
+              {products.map(p => (
                 <label key={p.id} className="flex items-center gap-3 cursor-pointer">
-                  <input type="checkbox" className="w-3.5 h-3.5 shrink-0" />
-                  <img src={p.img} alt="" className="w-8 h-10 object-cover bg-sand shrink-0" />
+                  <input
+                    type="checkbox"
+                    checked={selectedProductIds.includes(p.id)}
+                    onChange={e => setSelectedProductIds(prev =>
+                      e.target.checked ? [...prev, p.id] : prev.filter(id => id !== p.id)
+                    )}
+                    className="w-3.5 h-3.5 shrink-0"
+                  />
+                  {p.img_url
+                    ? <img src={p.img_url} alt="" className="w-8 h-10 object-cover bg-sand shrink-0" />
+                    : <div className="w-8 h-10 bg-sand shrink-0" />
+                  }
                   <span className="text-xs truncate flex-1">{p.name}</span>
                   <span className="text-xs text-stone shrink-0">{fmtPrice(p.price)}</span>
                 </label>
