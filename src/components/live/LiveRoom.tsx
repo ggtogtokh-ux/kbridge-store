@@ -42,7 +42,6 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
   const idRef = useRef(100);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const channelRef = useRef<any>(null);
-  const sentRef = useRef(new Set<number>());
   const anonKey = useRef(`anon_${Math.random().toString(36).slice(2, 8)}`);
 
   const enterFullscreen = () => {
@@ -72,8 +71,8 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
     const ch = supabase
       .channel(`live-chat-${live.id}`, { config: { presence: { key: presenceKey } } })
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
+        if (payload.senderKey === presenceKey) return;
         const id = payload.id as number;
-        if (sentRef.current.has(id)) { sentRef.current.delete(id); return; }
         setMsgs((prev) => [...prev, { id, user: payload.userName as string, text: payload.text as string }]);
       })
       .on('broadcast', { event: 'pin' }, ({ payload }) => {
@@ -107,13 +106,13 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
     const text = draft.trim();
     if (!text) return;
     const id = idRef.current++;
-    sentRef.current.add(id);
     setMsgs((prev) => [...prev, { id, user: '__me__', text }]);
     setDraft('');
+    const presenceKey = user?.id ?? anonKey.current;
     channelRef.current?.send({
       type: 'broadcast',
       event: 'chat',
-      payload: { id, userName: user?.name ?? 'Зочин', text },
+      payload: { id, senderKey: presenceKey, userName: user?.name ?? 'Зочин', text },
     });
   };
   const pinMsg = (msg: Msg) => {
