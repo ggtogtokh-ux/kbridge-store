@@ -12,7 +12,7 @@ import { supabase } from '@/lib/auth';
 import { lives as mockLives, fmtPrice } from '@/lib/catalog';
 import { useI18n } from '@/lib/i18n';
 import {
-  fetchOrCreateStore, fetchStoreProducts, fetchStoreOrders,
+  fetchOrCreateStore, fetchAllStores, fetchStoreProducts, fetchStoreOrders,
   insertProduct, deleteProduct, updateOrderStatus,
   type Store, type DbProduct, type DbOrder,
 } from '@/lib/db';
@@ -65,6 +65,7 @@ export default function DashboardPage() {
   const [myStore, setMyStore] = useState<Store | null>(null);
   const [myProducts, setMyProducts] = useState<DbProduct[]>([]);
   const [myOrders, setMyOrders] = useState<DbOrder[]>([]);
+  const [allStores, setAllStores] = useState<Store[]>([]);
 
   function fetchSessions() {
     if (!supabase) return;
@@ -84,6 +85,10 @@ export default function DashboardPage() {
       const [prods, orders] = await Promise.all([fetchStoreProducts(store.id), fetchStoreOrders(store.id)]);
       setMyProducts(prods);
       setMyOrders(orders);
+    }
+    if (user.role === 'admin') {
+      const stores = await fetchAllStores();
+      setAllStores(stores);
     }
   }
 
@@ -182,22 +187,21 @@ export default function DashboardPage() {
             </div>
 
             {/* Top stores */}
-            {isAdmin && (
+            {isAdmin && allStores.length > 0 && (
               <div>
                 <h2 className="display text-xl mb-5">{t.storesTitle}</h2>
                 <div className="border-y border-line divide-y divide-line">
-                  {mockStores.map(s => (
+                  {allStores.map(s => (
                     <div key={s.id} className="flex items-center gap-5 py-4">
                       <div className="w-10 h-10 bg-sand flex items-center justify-center shrink-0">
                         <StoreIcon size={18} strokeWidth={1.25} className="text-stone" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium">{s.name}</p>
-                        <p className="text-xs text-stone mt-0.5">{s.name_ko} · {s.products} {t.storeProducts} · {s.orders} {t.storeOrders}</p>
+                        <p className="text-xs text-stone mt-0.5">{s.name_ko ?? ''}{s.category ? ` · ${s.category}` : ''}</p>
                       </div>
                       <div className="text-right shrink-0">
-                        <p className="text-sm tabular-nums">{fmtPrice(s.revenue)}</p>
-                        <p className="text-xs text-emerald-600 mt-0.5">{t.revenue}</p>
+                        <p className="text-xs text-stone mt-0.5">{new Date(s.created_at).toLocaleDateString('mn-MN')}</p>
                       </div>
                     </div>
                   ))}
@@ -235,41 +239,45 @@ export default function DashboardPage() {
         {tab === 'stores' && isAdmin && (
           <div>
             <div className="flex items-center justify-between mb-6">
-              <p className="text-sm text-stone">{t.storeCount(mockStores.length)}</p>
+              <p className="text-sm text-stone">{t.storeCount(allStores.length)}</p>
               <button onClick={() => setModal('store')} className="btn btn-ink h-9 px-4 text-xs flex items-center gap-2">
                 <Plus size={13} /> {t.add}
               </button>
             </div>
-            <div className="grid md:grid-cols-2 gap-5">
-              {mockStores.map(s => (
-                <div key={s.id} className="border border-line p-6">
-                  <div className="flex items-start justify-between mb-5">
-                    <div>
-                      <p className="display text-xl">{s.name}</p>
-                      <p className="text-sm text-stone mt-0.5">{s.name_ko}</p>
+            {allStores.length === 0 ? (
+              <div className="border border-dashed border-line py-16 text-center text-stone text-sm">
+                Дэлгүүр байхгүй байна. Дээрх товчоор нэмнэ үү.
+              </div>
+            ) : (
+              <div className="grid md:grid-cols-2 gap-5">
+                {allStores.map(s => (
+                  <div key={s.id} className="border border-line p-6">
+                    <div className="flex items-start justify-between mb-5">
+                      <div>
+                        <p className="display text-xl">{s.name}</p>
+                        {s.name_ko && <p className="text-sm text-stone mt-0.5">{s.name_ko}</p>}
+                        {s.category && <p className="text-xs text-mute mt-0.5">{s.category}</p>}
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={async () => {
+                            if (!supabase || !confirm(t.deleteConfirm)) return;
+                            await supabase.from('stores').delete().eq('id', s.id);
+                            setAllStores(prev => prev.filter(x => x.id !== s.id));
+                          }}
+                          className="p-1.5 text-stone hover:text-live transition-colors"
+                        >
+                          <Trash2 size={14} strokeWidth={1.5} />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex gap-2">
-                      <button className="p-1.5 text-stone hover:text-ink transition-colors"><Edit2 size={14} strokeWidth={1.5} /></button>
-                      <button className="p-1.5 text-stone hover:text-live transition-colors"><Trash2 size={14} strokeWidth={1.5} /></button>
+                    <div className="border-t border-line pt-4">
+                      <p className="text-xs text-stone">{new Date(s.created_at).toLocaleDateString('mn-MN')}-д үүсгэсэн</p>
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-3 border-t border-line pt-4">
-                    <div>
-                      <p className="text-xs text-stone">{t.storeProducts}</p>
-                      <p className="display text-2xl mt-1">{s.products}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-stone">{t.storeOrders}</p>
-                      <p className="display text-2xl mt-1">{s.orders}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-stone">{t.storeRevenue}</p>
-                      <p className="text-sm tabular-nums mt-1">{(s.revenue / 1000000).toFixed(1)}M₮</p>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

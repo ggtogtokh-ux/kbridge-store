@@ -41,6 +41,12 @@ export type DbOrder = {
   product?: DbProduct | null;
 };
 
+export async function fetchAllStores(): Promise<Store[]> {
+  if (!supabase) return [];
+  const { data } = await supabase.from('stores').select('*').order('created_at', { ascending: false });
+  return (data as Store[]) ?? [];
+}
+
 export async function fetchOrCreateStore(userId: string, name: string): Promise<Store | null> {
   if (!supabase) return null;
   const { data: existing } = await supabase.from('stores').select('*').eq('owner_id', userId).maybeSingle();
