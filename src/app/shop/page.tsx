@@ -1,10 +1,30 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { categories, products, liveFor, type Category } from '@/lib/catalog';
+import { categories, products as catalogProducts, liveFor, type Category, type Product } from '@/lib/catalog';
 import ProductCard from '@/components/ui/ProductCard';
 import { useI18n } from '@/lib/i18n';
+import { supabase } from '@/lib/auth';
+import type { DbProduct } from '@/lib/db';
 import type { CSSProperties } from 'react';
+
+function dbToProduct(p: DbProduct): Product {
+  return {
+    id: p.id,
+    name: p.name,
+    brand: p.name_ko ?? p.name,
+    price: p.price,
+    orig: p.original_price ?? undefined,
+    img: p.img_url ?? 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=600',
+    gallery: p.img_url ? [p.img_url] : [],
+    cat: 'clothing',
+    addedAt: p.created_at.slice(0, 10),
+    stock: p.stock,
+    desc: { mn: p.description ?? '', ko: p.description ?? '', en: p.description ?? '' },
+    freeShipping: p.free_shipping,
+    storeId: p.store_id,
+  };
+}
 
 type Sort = 'new' | 'price-asc' | 'price-desc';
 
@@ -14,12 +34,12 @@ export default function ShopPage() {
   const [onlyLive, setOnlyLive] = useState(false);
   const [sort, setSort] = useState<Sort>('new');
   const [q, setQ] = useState('');
+  const [dbProducts, setDbProducts] = useState<Product[]>([]);
   const { d, pick, lang } = useI18n();
   const t = d.shop;
   const isKo = lang === 'ko';
   const filterStyle: CSSProperties = { fontSize: isKo ? 13 : 11, letterSpacing: isKo ? '0.06em' : '0.2em', textTransform: isKo ? 'none' : 'uppercase' };
 
-  // honour ?cat= and ?brand= links from the home page / brands page
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
     const c = sp.get('cat');
@@ -27,6 +47,19 @@ export default function ShopPage() {
     const b = sp.get('brand');
     if (b) setBrand(b);
   }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.from('products').select('*').order('created_at', { ascending: false }).then(({ data }) => {
+      if (data) setDbProducts((data as DbProduct[]).map(dbToProduct));
+    });
+  }, []);
+
+  const products = useMemo(() => {
+    const catalogIds = new Set(catalogProducts.map(p => p.id));
+    const newOnes = dbProducts.filter(p => !catalogIds.has(p.id));
+    return [...newOnes, ...catalogProducts];
+  }, [dbProducts]);
 
   const list = useMemo(() => {
     let r = products.filter((p) =>
