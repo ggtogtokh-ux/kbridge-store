@@ -44,6 +44,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
   const [orderForm, setOrderForm] = useState({ name: user?.name ?? '', phone: '', address: '' });
   const [ordering, setOrdering] = useState(false);
   const [orderDone, setOrderDone] = useState(false);
+  const [orderErr, setOrderErr] = useState('');
   const chatRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const idRef = useRef(100);
@@ -658,13 +659,16 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
                     />
                   </div>
                 </div>
+                {orderErr && <p className="text-xs text-live bg-live/10 px-3 py-2">{orderErr}</p>}
                 <button
                   disabled={ordering || !orderForm.name || !orderForm.phone}
                   onClick={async () => {
                     setOrdering(true);
-                    await createOrder({
+                    setOrderErr('');
+                    const isUuid = /^[0-9a-f-]{36}$/.test(orderProduct.id);
+                    const result = await createOrder({
                       buyer_id: user?.id ?? null,
-                      product_id: orderProduct.id,
+                      product_id: isUuid ? orderProduct.id : null,
                       store_id: orderProduct.storeId ?? null,
                       live_id: isLive ? live.id : null,
                       quantity: 1,
@@ -675,6 +679,10 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
                       address: orderForm.address || null,
                     });
                     setOrdering(false);
+                    if (!result) {
+                      setOrderErr('Захиалга илгээхэд алдаа гарлаа. Дахин оролдоно уу.');
+                      return;
+                    }
                     setOrderDone(true);
                     if (isLive) setMsgs(m => [...m, { id: idRef.current++, user: '__me__', text: orderProduct.name, kind: 'order' }]);
                   }}
@@ -682,7 +690,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
                 >
                   {ordering
                     ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" />
-                    : '주문 확인'
+                    : 'Захиалга баталгаажуулах'
                   }
                 </button>
               </div>

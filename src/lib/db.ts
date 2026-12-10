@@ -80,9 +80,9 @@ export async function deleteProduct(id: string): Promise<boolean> {
 }
 
 export async function createOrder(o: Omit<DbOrder, 'id' | 'created_at' | 'product'>): Promise<DbOrder | null> {
-  if (!supabase) return null;
+  if (!supabase) { console.error('[createOrder] supabase is null'); return null; }
   const { data, error } = await supabase.from('orders').insert(o).select().single();
-  if (error) { console.error('[createOrder]', error); return null; }
+  if (error) { console.error('[createOrder] error:', error.message, error.details, error.hint); return null; }
   return data as DbOrder;
 }
 
