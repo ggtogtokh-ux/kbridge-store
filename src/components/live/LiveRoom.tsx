@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Eye, Heart, Share2, Send, ChevronLeft, Bell, Play, Volume2, VolumeX, Maximize2, Square, Trash2 } from 'lucide-react';
+import { Eye, Heart, Share2, Send, ChevronLeft, Bell, Play, Volume2, VolumeX, Maximize2, Square, Trash2, Pin, X } from 'lucide-react';
 import { useCart } from '@/lib/cart';
 import { fmtPrice, fmtSchedule, fmtViewers, type LiveSession, type Product } from '@/lib/catalog';
 import LiveBadge from '@/components/ui/LiveBadge';
@@ -36,6 +36,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
   const [toast, setToast] = useState<string | null>(null);
   const [muted, setMuted] = useState(true);
   const [reminded, setReminded] = useState(false);
+  const [pinnedChat, setPinnedChat] = useState<{ text: string; userName: string } | null>(null);
   const chatRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const idRef = useRef(100);
@@ -71,6 +72,9 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
         if (sentRef.current.has(id)) { sentRef.current.delete(id); return; }
         setMsgs((prev) => [...prev, { id, user: payload.userName as string, text: payload.text as string }]);
       })
+      .on('broadcast', { event: 'pin' }, ({ payload }) => {
+        setPinnedChat(payload.msg ? { text: payload.msg.text as string, userName: payload.msg.userName as string } : null);
+      })
       .subscribe();
     channelRef.current = ch;
     return () => { ch.unsubscribe(); channelRef.current = null; };
@@ -93,6 +97,16 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
       payload: { id, userName: user?.name ?? 'Зочин', text },
     });
   };
+  const pinMsg = (msg: Msg) => {
+    const pinned = { text: msg.text, userName: msg.user === '__me__' ? (user?.name ?? 'Зочин') : msg.user };
+    setPinnedChat(pinned);
+    channelRef.current?.send({ type: 'broadcast', event: 'pin', payload: { msg: pinned } });
+  };
+  const unpinMsg = () => {
+    setPinnedChat(null);
+    channelRef.current?.send({ type: 'broadcast', event: 'pin', payload: { msg: null } });
+  };
+
   const heart = () => {
     const id = idRef.current++;
     setLikes((n) => n + 1);
@@ -192,6 +206,22 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
                 <Play size={26} strokeWidth={1.25} className="ml-1" />
               </span>
             </button>
+          )}
+
+          {/* pinned message overlay — visible on video for everyone */}
+          {pinnedChat && isLive && (
+            <div className="absolute top-[4.5rem] inset-x-3 bg-gold/95 text-ink px-3 py-2 flex items-start gap-2 fade-up">
+              <Pin size={12} className="shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0">
+                <span className="text-[10px] font-semibold tracking-wide">{pinnedChat.userName === '__me__' ? (user?.name ?? 'Зочин') : pinnedChat.userName}</span>
+                <p className="text-[12px] leading-snug">{pinnedChat.text}</p>
+              </div>
+              {canManage && (
+                <button onClick={unpinMsg} className="shrink-0 opacity-70 hover:opacity-100">
+                  <X size={12} />
+                </button>
+              )}
+            </div>
           )}
 
           {/* purchase toast */}
@@ -386,18 +416,46 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
             <span className="eyebrow text-ink">{t.chat}</span>
             {isLive && <span className="text-[11px] text-stone tabular-nums">{t.people(fmtViewers(viewers))}</span>}
           </div>
+
+          {/* pinned banner */}
+          {pinnedChat && isLive && (
+            <div className="bg-gold/15 border-b border-gold/30 px-4 py-2.5 flex items-start gap-2">
+              <Pin size={11} className="shrink-0 mt-0.5 text-gold" />
+              <div className="flex-1 min-w-0">
+                <span className="text-[10px] text-gold font-semibold">{pinnedChat.userName}</span>
+                <p className="text-[12px] text-ink leading-snug">{pinnedChat.text}</p>
+              </div>
+              {canManage && (
+                <button onClick={unpinMsg} className="shrink-0 text-stone hover:text-ink">
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+          )}
+
           <div ref={chatRef} className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
             {msgs.map((m) => (
-              <div key={m.id} className="text-[13px] leading-snug fade-up">
-                {m.kind === 'order' ? (
-                  <p className="text-gold text-[12px]">✦ {t.ordered(m.text)}</p>
-                ) : (
-                  <p>
-                    <span className={`mr-1.5 ${m.kind === 'host' ? 'text-gold' : 'text-stone'}`}>
-                      {m.kind === 'host' ? live.host : who(m.user)}
-                    </span>
-                    {msgText(m)}
-                  </p>
+              <div key={m.id} className="group text-[13px] leading-snug fade-up flex items-start gap-1.5">
+                <div className="flex-1">
+                  {m.kind === 'order' ? (
+                    <p className="text-gold text-[12px]">✦ {t.ordered(m.text)}</p>
+                  ) : (
+                    <p>
+                      <span className={`mr-1.5 ${m.kind === 'host' ? 'text-gold' : 'text-stone'}`}>
+                        {m.kind === 'host' ? live.host : who(m.user)}
+                      </span>
+                      {msgText(m)}
+                    </p>
+                  )}
+                </div>
+                {canManage && isLive && m.kind !== 'order' && (
+                  <button
+                    onClick={() => pinMsg(m)}
+                    className="shrink-0 opacity-0 group-hover:opacity-60 hover:!opacity-100 text-stone transition-opacity mt-0.5"
+                    title="Pin"
+                  >
+                    <Pin size={11} />
+                  </button>
                 )}
               </div>
             ))}
