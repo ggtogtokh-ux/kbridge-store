@@ -566,17 +566,42 @@ function ProductModal({ onClose, storeId, onSaved }: { onClose: () => void; stor
   const [price, setPrice] = useState('');
   const [origPrice, setOrigPrice] = useState('');
   const [stock, setStock] = useState('');
-  const [imgUrl, setImgUrl] = useState('');
+  const [imgFile, setImgFile] = useState<File | null>(null);
+  const [imgPreview, setImgPreview] = useState('');
   const [description, setDescription] = useState('');
-  const [freeShipping, setFreeShipping] = useState(true);
+  const [freeShipping, setFreeShipping] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImgFile(file);
+    setImgPreview(URL.createObjectURL(file));
+  }
+
+  async function uploadImage(file: File): Promise<string | null> {
+    if (!supabase) return null;
+    const ext = file.name.split('.').pop() ?? 'jpg';
+    const path = `products/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
+    const { error } = await supabase.storage.from('product-images').upload(path, file, { cacheControl: '3600', upsert: false });
+    if (error) { console.error('[upload]', error); return null; }
+    const { data } = supabase.storage.from('product-images').getPublicUrl(path);
+    return data.publicUrl;
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!storeId) { setErr('Эхлээд дэлгүүр үүсгэнэ үү.'); return; }
     if (!name || !price) return;
     setSaving(true); setErr('');
+
+    let imgUrl: string | null = null;
+    if (imgFile) {
+      imgUrl = await uploadImage(imgFile);
+      if (!imgUrl) { setErr('Зураг оруулахад алдаа гарлаа.'); setSaving(false); return; }
+    }
+
     const result = await insertProduct({
       store_id: storeId,
       name,
@@ -584,7 +609,7 @@ function ProductModal({ onClose, storeId, onSaved }: { onClose: () => void; stor
       price: parseInt(price),
       original_price: origPrice ? parseInt(origPrice) : null,
       stock: stock ? parseInt(stock) : 0,
-      img_url: imgUrl || null,
+      img_url: imgUrl,
       description: description || null,
       free_shipping: freeShipping,
     });
@@ -597,9 +622,24 @@ function ProductModal({ onClose, storeId, onSaved }: { onClose: () => void; stor
   return (
     <ModalShell title="Бараа нэмэх" onClose={onClose}>
       <form className="p-6 space-y-4" onSubmit={handleSubmit}>
-        <Field label="Зургийн URL">
-          <input value={imgUrl} onChange={e => setImgUrl(e.target.value)} placeholder="https://..." className={inputCls} />
-          {imgUrl && <img src={imgUrl} alt="" className="mt-2 w-full h-32 object-cover bg-sand" />}
+        <Field label="Зураг">
+          <label className="relative flex flex-col items-center justify-center w-full h-36 border-2 border-dashed border-line hover:border-ink cursor-pointer transition-colors bg-sand/30 overflow-hidden">
+            {imgPreview ? (
+              <img src={imgPreview} alt="" className="absolute inset-0 w-full h-full object-cover" />
+            ) : (
+              <div className="flex flex-col items-center gap-2 text-stone pointer-events-none">
+                <Upload size={22} strokeWidth={1.25} />
+                <span className="text-xs">Зураг сонгох</span>
+                <span className="text-[10px] text-mute">JPG, PNG, WEBP</span>
+              </div>
+            )}
+            <input type="file" accept="image/*" onChange={handleFileChange} className="sr-only" />
+          </label>
+          {imgPreview && (
+            <button type="button" onClick={() => { setImgFile(null); setImgPreview(''); }} className="mt-1 text-xs text-live hover:underline">
+              Зургийг арилгах
+            </button>
+          )}
         </Field>
         <div className="grid grid-cols-2 gap-4">
           <Field label="Нэр (МН)"><input required value={name} onChange={e => setName(e.target.value)} placeholder="20번 백조패딩" className={inputCls} /></Field>
@@ -618,7 +658,10 @@ function ProductModal({ onClose, storeId, onSaved }: { onClose: () => void; stor
         {!storeId && <p className="text-xs text-live">Дэлгүүр байхгүй байна. Эхлээд дэлгүүр нэмнэ үү.</p>}
         {err && <p className="text-xs text-live">{err}</p>}
         <button type="submit" disabled={saving || !name || !price || !storeId} className="btn btn-ink w-full h-11 text-xs flex items-center justify-center gap-2 disabled:opacity-50">
-          {saving ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" /> : 'Бараа нэмэх'}
+          {saving
+            ? <><span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" /> {imgFile ? 'Зураг оруулж байна...' : 'Хадгалж байна...'}</>
+            : 'Бараа нэмэх'
+          }
         </button>
       </form>
     </ModalShell>
