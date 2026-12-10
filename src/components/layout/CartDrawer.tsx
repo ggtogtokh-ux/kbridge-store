@@ -174,7 +174,13 @@ export default function CartDrawer() {
             </div>
             <p className="text-xs text-stone">{c.shippingNote}</p>
             {step === 'cart' && (
-              <button onClick={() => setStep('form')} className="btn btn-ink w-full">{c.checkout}</button>
+              user ? (
+                <button onClick={() => setStep('form')} className="btn btn-ink w-full">{c.checkout}</button>
+              ) : (
+                <Link href="/login" onClick={() => setOpen(false)} className="btn btn-ink w-full text-center">
+                  Нэвтрэн орж захиалга өгөх
+                </Link>
+              )
             )}
             {step === 'form' && (
               <button
