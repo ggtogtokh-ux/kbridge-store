@@ -10,6 +10,7 @@ import {
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/auth';
 import { products as mockProducts, lives as mockLives, fmtPrice } from '@/lib/catalog';
+import { useI18n } from '@/lib/i18n';
 
 type Tab = 'overview' | 'stores' | 'products' | 'live' | 'orders';
 
@@ -37,17 +38,19 @@ const mockOrders = [
   { id: 'ORD-0036', customer: 'Н. Оюунтуяа', store: 'FashionHouse', item: 'Zara Wool Coat', price: 185000, date: '2026-11-27', status: 'delivered' },
 ];
 
-const statusLabel: Record<string, { text: string; cls: string }> = {
-  pending:   { text: 'Хүлээгдэж байна', cls: 'bg-sand text-stone' },
-  confirmed: { text: 'Баталгаажсан',    cls: 'bg-line text-stone' },
-  shipping:  { text: 'Хүргэгдэж байна', cls: 'bg-ink text-ivory' },
-  delivered: { text: 'Хүлээн авсан',    cls: 'bg-sand text-stone' },
-  cancelled: { text: 'Цуцлагдсан',      cls: 'bg-live/10 text-live' },
+const statusCls: Record<string, string> = {
+  pending:   'bg-sand text-stone',
+  confirmed: 'bg-line text-stone',
+  shipping:  'bg-ink text-ivory',
+  delivered: 'bg-sand text-stone',
+  cancelled: 'bg-live/10 text-live',
 };
 
 export default function DashboardPage() {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const { d } = useI18n();
+  const t = d.dashboard;
   const [tab, setTab] = useState<Tab>('overview');
   const [modal, setModal] = useState<'store' | 'product' | 'live' | null>(null);
   const [liveActive, setLiveActive] = useState(false);
@@ -95,11 +98,11 @@ export default function DashboardPage() {
   const isAdmin = user.role === 'admin';
 
   const tabs: [Tab, React.ReactNode, string][] = [
-    ['overview',  <BarChart2 size={14} />, 'Тойм'],
-    ...(isAdmin ? [['stores', <Store size={14} />, 'Дэлгүүрүүд'] as [Tab, React.ReactNode, string]] : []),
-    ['products', <Package size={14} />, 'Бараа'],
-    ['live',     <Radio size={14} />,   'Лайв'],
-    ['orders',   <TrendingUp size={14} />, 'Захиалга'],
+    ['overview',  <BarChart2 size={14} />, t.tabs.overview],
+    ...(isAdmin ? [['stores', <Store size={14} />, t.tabs.stores] as [Tab, React.ReactNode, string]] : []),
+    ['products', <Package size={14} />, t.tabs.products],
+    ['live',     <Radio size={14} />,   t.tabs.live],
+    ['orders',   <TrendingUp size={14} />, t.tabs.orders],
   ];
 
   const filteredOrders = storeFilter === 'all' ? mockOrders : mockOrders.filter(o => o.store === storeFilter);
@@ -111,20 +114,20 @@ export default function DashboardPage() {
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4 mb-10 border-b border-line pb-8">
           <div>
-            <p className="eyebrow mb-2">{isAdmin ? 'Admin · KBridge.Store' : 'Борлуулагчийн самбар'}</p>
+            <p className="eyebrow mb-2">{isAdmin ? 'Admin · KBridge.Store' : t.sellerLabel}</p>
             <h1 className="display text-[36px]">Dashboard</h1>
           </div>
           <div className="flex flex-wrap gap-3">
             {isAdmin && (
               <button onClick={() => setModal('store')} className="btn btn-line h-10 px-5 text-xs flex items-center gap-2">
-                <Store size={14} /> Дэлгүүр нэмэх
+                <Store size={14} /> {t.addStore}
               </button>
             )}
             <button onClick={() => setModal('live')} className="btn btn-line h-10 px-5 text-xs flex items-center gap-2">
-              <Radio size={14} /> Лайв эхлүүлэх
+              <Radio size={14} /> {t.startLive}
             </button>
             <button onClick={() => setModal('product')} className="btn btn-ink h-10 px-5 text-xs flex items-center gap-2">
-              <Plus size={14} /> Бараа нэмэх
+              <Plus size={14} /> {t.addProduct}
             </button>
           </div>
         </div>
@@ -161,7 +164,7 @@ export default function DashboardPage() {
             {/* Top stores */}
             {isAdmin && (
               <div>
-                <h2 className="display text-xl mb-5">Дэлгүүрийн дүн</h2>
+                <h2 className="display text-xl mb-5">{t.storesTitle}</h2>
                 <div className="border-y border-line divide-y divide-line">
                   {mockStores.map(s => (
                     <div key={s.id} className="flex items-center gap-5 py-4">
@@ -170,11 +173,11 @@ export default function DashboardPage() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium">{s.name}</p>
-                        <p className="text-xs text-stone mt-0.5">{s.name_ko} · {s.products} бараа · {s.orders} захиалга</p>
+                        <p className="text-xs text-stone mt-0.5">{s.name_ko} · {s.products} {t.storeProducts} · {s.orders} {t.storeOrders}</p>
                       </div>
                       <div className="text-right shrink-0">
                         <p className="text-sm tabular-nums">{fmtPrice(s.revenue)}</p>
-                        <p className="text-xs text-emerald-600 mt-0.5">орлого</p>
+                        <p className="text-xs text-emerald-600 mt-0.5">{t.revenue}</p>
                       </div>
                     </div>
                   ))}
@@ -184,7 +187,7 @@ export default function DashboardPage() {
 
             {/* Top products */}
             <div>
-              <h2 className="display text-xl mb-5">Эрэлттэй бараанууд</h2>
+              <h2 className="display text-xl mb-5">{t.productsTitle}</h2>
               <div className="border-y border-line divide-y divide-line">
                 {mockProducts.slice(0, 5).map((p, i) => (
                   <div key={p.id} className="flex items-center gap-5 py-4">
@@ -196,7 +199,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="text-right shrink-0">
                       <p className="text-sm tabular-nums">{fmtPrice(p.price)}</p>
-                      <p className="text-xs text-stone mt-0.5">{Math.floor(Math.random() * 30 + 5)} зарагдсан</p>
+                      <p className="text-xs text-stone mt-0.5">{t.sold(Math.floor(Math.random() * 30 + 5))}</p>
                     </div>
                   </div>
                 ))}
@@ -209,9 +212,9 @@ export default function DashboardPage() {
         {tab === 'stores' && isAdmin && (
           <div>
             <div className="flex items-center justify-between mb-6">
-              <p className="text-sm text-stone">{mockStores.length} дэлгүүр</p>
+              <p className="text-sm text-stone">{t.storeCount(mockStores.length)}</p>
               <button onClick={() => setModal('store')} className="btn btn-ink h-9 px-4 text-xs flex items-center gap-2">
-                <Plus size={13} /> Нэмэх
+                <Plus size={13} /> {t.add}
               </button>
             </div>
             <div className="grid md:grid-cols-2 gap-5">
@@ -229,15 +232,15 @@ export default function DashboardPage() {
                   </div>
                   <div className="grid grid-cols-3 gap-3 border-t border-line pt-4">
                     <div>
-                      <p className="text-xs text-stone">Бараа</p>
+                      <p className="text-xs text-stone">{t.storeProducts}</p>
                       <p className="display text-2xl mt-1">{s.products}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-stone">Захиалга</p>
+                      <p className="text-xs text-stone">{t.storeOrders}</p>
                       <p className="display text-2xl mt-1">{s.orders}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-stone">Орлого</p>
+                      <p className="text-xs text-stone">{t.storeRevenue}</p>
                       <p className="text-sm tabular-nums mt-1">{(s.revenue / 1000000).toFixed(1)}M₮</p>
                     </div>
                   </div>
@@ -251,9 +254,9 @@ export default function DashboardPage() {
         {tab === 'products' && (
           <div>
             <div className="flex items-center justify-between mb-6">
-              <p className="text-sm text-stone">{mockProducts.length} бараа</p>
+              <p className="text-sm text-stone">{t.productCount(mockProducts.length)}</p>
               <button onClick={() => setModal('product')} className="btn btn-ink h-9 px-4 text-xs flex items-center gap-2">
-                <Plus size={13} /> Нэмэх
+                <Plus size={13} /> {t.add}
               </button>
             </div>
             <div className="border-y border-line divide-y divide-line">
@@ -263,7 +266,7 @@ export default function DashboardPage() {
                   <div className="flex-1 min-w-0">
                     <p className="text-xs text-stone mb-0.5" style={{ fontSize: 10, letterSpacing: '0.15em', textTransform: 'uppercase' }}>{p.brand}</p>
                     <p className="text-sm truncate">{p.name}</p>
-                    <p className="text-xs text-stone mt-0.5">{p.cat} · үлдэгдэл {p.stock}</p>
+                    <p className="text-xs text-stone mt-0.5">{p.cat} · {t.stock(p.stock)}</p>
                   </div>
                   <div className="text-right shrink-0">
                     <p className="text-sm tabular-nums">{fmtPrice(p.price)}</p>
@@ -283,16 +286,16 @@ export default function DashboardPage() {
         {tab === 'live' && (
           <div>
             <div className="flex items-center justify-between mb-6">
-              <p className="text-sm text-stone">{mockLives.length} нэвтрүүлэг</p>
+              <p className="text-sm text-stone">{t.liveCount(mockLives.length)}</p>
               <button onClick={() => setModal('live')} className="btn btn-ink h-9 px-4 text-xs flex items-center gap-2">
-                <Plus size={13} /> Лайв нэмэх
+                <Plus size={13} /> {t.addLive}
               </button>
             </div>
 
             {/* Supabase sessions */}
             {dbSessions.length > 0 && (
               <div className="mb-8">
-                <p className="eyebrow mb-3">Миний лайвууд</p>
+                <p className="eyebrow mb-3">{t.myLives}</p>
                 <div className="border-y border-line divide-y divide-line">
                   {dbSessions.map(s => {
                     const isLive = s.status === 'live';
@@ -301,12 +304,12 @@ export default function DashboardPage() {
                         <div className="flex items-center gap-4">
                           <div className={`w-2 h-2 rounded-full shrink-0 ${isLive ? 'bg-live' : 'bg-line'}`} />
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm truncate">{s.title || 'Гарчиггүй лайв'}</p>
+                            <p className="text-sm truncate">{s.title || t.noTitle}</p>
                             <p className="text-xs text-stone mt-0.5">{new Date(s.created_at).toLocaleString('mn-MN')} · {isLive ? 'LIVE' : s.status}</p>
                             {s.stream_url ? (
                               <p className="text-xs text-emerald-600 mt-0.5 truncate">✓ {s.stream_url}</p>
                             ) : (
-                              <p className="text-xs text-live mt-0.5">⚠ Stream URL байхгүй — /live хуудсанд харагдахгүй</p>
+                              <p className="text-xs text-live mt-0.5">⚠ {t.noStreamUrl}</p>
                             )}
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
@@ -315,13 +318,13 @@ export default function DashboardPage() {
                                 onClick={() => endSession(s.id)}
                                 className="btn btn-ink h-8 px-3 text-xs flex items-center gap-1.5"
                               >
-                                <Square size={11} /> Дуусгах
+                                <Square size={11} /> {t.endLive}
                               </button>
                             )}
                             <button
-                              onClick={() => { if (confirm('Энэ лайвыг устгах уу?')) deleteSession(s.id); }}
+                              onClick={() => { if (confirm(t.deleteConfirm)) deleteSession(s.id); }}
                               className="p-2 text-stone hover:text-live transition-colors"
-                              title="Устгах"
+                              title={t.endLive}
                             >
                               <Trash2 size={15} strokeWidth={1.5} />
                             </button>
@@ -385,14 +388,14 @@ export default function DashboardPage() {
         {tab === 'orders' && (
           <div>
             <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-              <p className="text-sm text-stone">{filteredOrders.length} захиалга</p>
+              <p className="text-sm text-stone">{t.ordersCount(filteredOrders.length)}</p>
               {isAdmin && (
                 <select
                   value={storeFilter}
                   onChange={e => setStoreFilter(e.target.value)}
                   className="border border-line bg-transparent text-sm px-3 h-9 outline-none"
                 >
-                  <option value="all">Бүх дэлгүүр</option>
+                  <option value="all">{t.allStores}</option>
                   {mockStores.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
                 </select>
               )}
@@ -408,8 +411,8 @@ export default function DashboardPage() {
                     <p className="text-xs text-stone mt-0.5">{o.item} · {o.id} · {o.date}</p>
                   </div>
                   <p className="text-sm tabular-nums shrink-0">{fmtPrice(o.price)}</p>
-                  <span className={`text-xs px-2.5 py-1 shrink-0 ${statusLabel[o.status].cls}`}>
-                    {statusLabel[o.status].text}
+                  <span className={`text-xs px-2.5 py-1 shrink-0 ${statusCls[o.status] ?? 'bg-sand text-stone'}`}>
+                    {t.orderStatus[o.status as keyof typeof t.orderStatus] ?? o.status}
                   </span>
                 </div>
               ))}
@@ -524,6 +527,8 @@ function ProductModal({ onClose, stores }: { onClose: () => void; stores: typeof
 
 /* ── Live modal ── */
 function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: typeof mockStores; onStart: (id: string) => void }) {
+  const { d } = useI18n();
+  const lm = d.dashboard.liveModal;
   const [step, setStep] = useState<'setup' | 'streaming'>('setup');
   const [title, setTitle] = useState('');
   const [titleKo, setTitleKo] = useState('');
@@ -577,39 +582,39 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
   }
 
   return (
-    <ModalShell title={step === 'setup' ? 'Лайв эхлүүлэх' : '🔴 Лайв явагдаж байна'} onClose={step === 'streaming' ? handleEnd : onClose}>
+    <ModalShell title={step === 'setup' ? lm.setup : `🔴 ${lm.streaming}`} onClose={step === 'streaming' ? handleEnd : onClose}>
       {step === 'setup' ? (
         <div className="p-6 space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Дэлгүүр">
+            <Field label={lm.storeLabel}>
               <select value={storeId} onChange={e => setStoreId(e.target.value)} className={inputCls + ' appearance-none'}>
                 {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </Field>
-            <Field label="Платформ">
+            <Field label={lm.platformLabel}>
               <select className={inputCls + ' appearance-none'} value={platform} onChange={e => setPlatform(e.target.value)}>
-                <option value="restream">Restream Studio (браузер — OBS шаардлагагүй)</option>
-                <option value="obs">OBS Studio</option>
-                <option value="streamyard">StreamYard</option>
+                <option value="restream">{lm.platforms.restream}</option>
+                <option value="obs">{lm.platforms.obs}</option>
+                <option value="streamyard">{lm.platforms.streamyard}</option>
               </select>
             </Field>
-            <Field label="Гарчиг (МН)">
+            <Field label={lm.titleMn}>
               <input value={title} onChange={e => setTitle(e.target.value)} required placeholder="Снийкерс лайв" className={inputCls} />
             </Field>
-            <Field label="Гарчиг (КО)">
+            <Field label={lm.titleKo}>
               <input value={titleKo} onChange={e => setTitleKo(e.target.value)} placeholder="스니커즈 라이브" className={inputCls} />
             </Field>
           </div>
-          <Field label="YouTube Live URL (эсвэл HLS .m3u8 URL)">
+          <Field label={lm.urlLabel}>
             <input
               value={streamUrl}
               onChange={e => setStreamUrl(e.target.value)}
-              placeholder="https://youtube.com/watch?v=... эсвэл Amazon IVS URL"
+              placeholder={lm.urlPlaceholder}
               className={inputCls}
             />
-            <p className="text-xs text-stone mt-1">YouTube-ийн live URL эсвэл Amazon IVS-ийн .m3u8 URL — вебсайтад автоматаар харагдана</p>
+            <p className="text-xs text-stone mt-1">{lm.urlHint}</p>
           </Field>
-          <Field label="Лайвд оруулах бараанууд">
+          <Field label={lm.productsLabel}>
             <div className="border border-line p-3 max-h-40 overflow-y-auto space-y-2 mt-1.5">
               {mockProducts.slice(0, 8).map(p => (
                 <label key={p.id} className="flex items-center gap-3 cursor-pointer">
@@ -631,7 +636,7 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
             disabled={!title || loading}
             className="btn btn-ink w-full h-11 text-xs flex items-center justify-center gap-2 disabled:opacity-50"
           >
-            {loading ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" /> : <><span className="live-dot w-1.5 h-1.5 rounded-full bg-live" /> Лайв эхлүүлэх</>}
+            {loading ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" /> : <><span className="live-dot w-1.5 h-1.5 rounded-full bg-live" /> {lm.startBtn}</>}
           </button>
         </div>
       ) : (
@@ -641,7 +646,7 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
             <span className="live-dot w-2.5 h-2.5 rounded-full bg-live shrink-0" />
             <div className="flex-1">
               <p className="text-sm font-medium">{title}</p>
-              <p className="text-xs text-stone mt-0.5">KBridge дээр лайв бүртгэгдсэн</p>
+              <p className="text-xs text-stone mt-0.5">{lm.registered}</p>
             </div>
           </div>
 
@@ -649,13 +654,8 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
           {platform === 'restream' ? (
             <div className="space-y-3">
               <div className="bg-sand p-4 space-y-1.5">
-                <p className="text-xs font-medium mb-2">Браузерээс шууд лайв хийх (OBS шаардлагагүй):</p>
-                {[
-                  'Restream Studio нээнэ (доорх товч)',
-                  'YouTube, Facebook, Instagram, TikTok холбоно',
-                  'Камер/дэлгэцийг сонгоод "Go Live" дарна',
-                  'Бүх платформд нэгэн зэрэг орно',
-                ].map((s, i) => (
+                <p className="text-xs font-medium mb-2">{lm.restream[0]}</p>
+                {lm.restream.slice(1).map((s, i) => (
                   <p key={i} className="text-xs text-stone flex gap-2">
                     <span className="shrink-0 text-mute">{i + 1}.</span> {s}
                   </p>
@@ -668,17 +668,13 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
                 className="btn btn-ink w-full h-11 text-xs flex items-center justify-center gap-2"
               >
                 <span className="live-dot w-1.5 h-1.5 rounded-full bg-live" />
-                Restream Studio нээх — лайв эхлүүлэх
+                {lm.restreamBtn}
               </a>
             </div>
           ) : (
             <div className="bg-sand p-4 space-y-1.5">
-              <p className="text-xs font-medium mb-2">OBS Studio тохируулга:</p>
-              {[
-                'Settings → Stream → Service: YouTube - RTMPS → Connect Account',
-                'Start Streaming дарна',
-                'YouTube Studio-д "Live" харагдсаны дараа watch URL-ийг хуулна',
-              ].map((s, i) => (
+              <p className="text-xs font-medium mb-2">{lm.obsSteps[0]}</p>
+              {lm.obsSteps.slice(1).map((s, i) => (
                 <p key={i} className="text-xs text-stone flex gap-2">
                   <span className="shrink-0 text-mute">{i + 1}.</span> {s}
                 </p>
@@ -688,22 +684,22 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
 
           {/* Share link */}
           <div>
-            <p className="eyebrow mb-2">Социал медиад хуваалцах линк</p>
+            <p className="eyebrow mb-2">{lm.shareLabel}</p>
             <div className="flex items-center gap-2 border border-line p-2.5 bg-sand">
               <code className="text-xs flex-1 truncate">{watchUrl}</code>
               <button onClick={() => copy(watchUrl, 'key')} className="text-xs px-2 py-1 border border-line bg-ivory hover:border-ink transition-colors shrink-0">
                 {copied === 'key' ? <Check size={12} className="text-emerald-600" /> : 'Copy'}
               </button>
             </div>
-            <p className="text-xs text-stone mt-1.5">YouTube/Facebook/TikTok тайлбарт энэ линкийг тавь → үзэгчид дарахад бараагаа худалдаж авна</p>
+            <p className="text-xs text-stone mt-1.5">{lm.shareHint}</p>
           </div>
 
           <div className="flex gap-3">
             <a href={`/live/${liveId}`} target="_blank" className="btn btn-line flex-1 h-10 text-xs flex items-center justify-center gap-1.5">
-              <Eye size={13} /> Лайв харах
+              <Eye size={13} /> {lm.viewBtn}
             </a>
             <button onClick={handleEnd} className="btn btn-ink flex-1 h-10 text-xs flex items-center justify-center gap-1.5 bg-live border-live hover:bg-live/80">
-              <Square size={13} /> Лайв дуусгах
+              <Square size={13} /> {lm.endBtn}
             </button>
           </div>
         </div>
@@ -713,6 +709,8 @@ function LiveModal({ onClose, stores, onStart }: { onClose: () => void; stores: 
 }
 
 function UpdateStreamUrl({ sessionId, onUpdated }: { sessionId: string; onUpdated: () => void }) {
+  const { d } = useI18n();
+  const t = d.dashboard;
   const [url, setUrl] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -742,7 +740,7 @@ function UpdateStreamUrl({ sessionId, onUpdated }: { sessionId: string; onUpdate
         disabled={!url.trim() || saving}
         className="btn btn-ink h-8 px-3 text-xs flex items-center gap-1.5 disabled:opacity-50"
       >
-        {saving ? '...' : saved ? <><Check size={11} /> Хадгалагдлаа</> : 'URL нэмэх'}
+        {saving ? '...' : saved ? <><Check size={11} /> {t.urlSaved}</> : t.addUrl}
       </button>
       {err && <span className="text-xs text-live">{err}</span>}
     </div>
