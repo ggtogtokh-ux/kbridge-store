@@ -23,6 +23,7 @@ type CartCtx = {
   add: (line: Omit<CartLine, 'key' | 'qty'>, qty?: number) => void;
   setQty: (key: string, qty: number) => void;
   remove: (key: string) => void;
+  clear: () => void;
 };
 
 const Ctx = createContext<CartCtx | null>(null);
@@ -61,13 +62,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const remove = useCallback((key: string) => setLines((prev) => prev.filter((l) => l.key !== key)), []);
+  const clear = useCallback(() => setLines([]), []);
 
   const value = useMemo<CartCtx>(() => ({
     lines,
     count: lines.reduce((s, l) => s + l.qty, 0),
     total: lines.reduce((s, l) => s + l.qty * l.price, 0),
-    open, setOpen, add, setQty, remove,
-  }), [lines, open, add, setQty, remove]);
+    open, setOpen, add, setQty, remove, clear,
+  }), [lines, open, add, setQty, remove, clear]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
