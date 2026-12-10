@@ -43,6 +43,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const channelRef = useRef<any>(null);
   const sentRef = useRef(new Set<number>());
+  const anonKey = useRef(`anon_${Math.random().toString(36).slice(2, 8)}`);
 
   const enterFullscreen = () => {
     const el = containerRef.current;
@@ -64,10 +65,12 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
   }, [isLive, items.length]);
 
   useEffect(() => {
-    if (!supabase || !isLive) return;
+    if (!supabase) { console.warn('[LiveRoom] supabase client is null — check NEXT_PUBLIC_SUPABASE_URL env var'); return; }
+    if (!isLive) return;
 
+    const presenceKey = user?.id ?? anonKey.current;
     const ch = supabase
-      .channel(`live-chat-${live.id}`, { config: { presence: { key: user?.id ?? 'anon' } } })
+      .channel(`live-chat-${live.id}`, { config: { presence: { key: presenceKey } } })
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
         const id = payload.id as number;
         if (sentRef.current.has(id)) { sentRef.current.delete(id); return; }
@@ -77,13 +80,16 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
         setPinnedChat(payload.msg ? { text: payload.msg.text as string, userName: payload.msg.userName as string } : null);
       })
       .on('presence', { event: 'sync' }, () => {
-        // Late joiner: read current pin state from any host presence
         type P = { pinned?: { text: string; userName: string } | null };
         const state = ch.presenceState<P>();
+        // Update real viewer count
+        setViewers(Object.keys(state).length);
+        // Late joiner: get current pinned message from host
         const pinned = Object.values(state).flat().find((p) => p.pinned !== undefined)?.pinned;
         if (pinned) setPinnedChat(pinned);
       })
       .subscribe(async (status) => {
+        console.log('[LiveRoom] channel status:', status);
         if (status === 'SUBSCRIBED') {
           await ch.track({ pinned: undefined });
         }
@@ -466,7 +472,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
                 {canManage && isLive && m.kind !== 'order' && (
                   <button
                     onClick={() => pinMsg(m)}
-                    className="shrink-0 opacity-0 group-hover:opacity-60 hover:!opacity-100 text-stone transition-opacity mt-0.5"
+                    className="shrink-0 text-stone/40 hover:text-gold transition-colors mt-0.5"
                     title="Pin"
                   >
                     <Pin size={11} />
