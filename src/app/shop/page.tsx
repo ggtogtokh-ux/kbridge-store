@@ -74,7 +74,7 @@ export default function ShopPage() {
       sort === 'price-asc' ? a.price - b.price : sort === 'price-desc' ? b.price - a.price : b.addedAt.localeCompare(a.addedAt),
     );
     return r;
-  }, [cat, brand, onlyLive, sort, q]);
+  }, [products, cat, brand, onlyLive, sort, q]);
 
   return (
     <div className="container-lux pt-14 md:pt-20 pb-32">
