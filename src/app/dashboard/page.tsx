@@ -449,7 +449,7 @@ export default function DashboardPage() {
                       </p>
                       {o.address && <p className="text-xs text-mute mt-0.5 truncate">{o.address}</p>}
                     </div>
-                    <p className="text-sm tabular-nums shrink-0">{fmtPrice(o.price)}</p>
+                    <p className="text-sm tabular-nums shrink-0">{fmtPrice(o.total ?? o.unit_price)}</p>
                     <select
                       value={o.status}
                       onChange={async e => {

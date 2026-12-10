@@ -33,7 +33,8 @@ export type DbOrder = {
   store_id: string | null;
   live_id: string | null;
   quantity: number;
-  price: number;
+  unit_price: number;
+  total: number;
   status: 'pending' | 'confirmed' | 'shipping' | 'delivered' | 'cancelled';
   customer_name: string | null;
   phone: string | null;
