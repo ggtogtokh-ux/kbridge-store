@@ -23,7 +23,7 @@ async function fetchDbProduct(id: string): Promise<Product | null> {
     price: data.price,
     orig: data.original_price ?? undefined,
     img: data.img_url ?? 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=600',
-    gallery: data.img_url ? [data.img_url] : [],
+    gallery: data.gallery_urls?.length ? data.gallery_urls : data.img_url ? [data.img_url] : [],
     cat: 'clothing',
     addedAt: data.created_at.slice(0, 10),
     stock: data.stock,
