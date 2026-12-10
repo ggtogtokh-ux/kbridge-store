@@ -26,7 +26,7 @@ function dbToProduct(p: DbProduct): Product {
     price: p.price,
     orig: p.original_price ?? undefined,
     img: p.img_url ?? 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=600',
-    gallery: p.img_url ? [p.img_url] : [],
+    gallery: p.gallery_urls?.length ? p.gallery_urls : p.img_url ? [p.img_url] : [],
     cat: 'clothing',
     addedAt: p.created_at.slice(0, 10),
     stock: p.stock,

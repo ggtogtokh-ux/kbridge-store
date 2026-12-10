@@ -20,6 +20,7 @@ export type DbProduct = {
   original_price: number | null;
   stock: number;
   img_url: string | null;
+  gallery_urls: string[] | null;
   description: string | null;
   free_shipping: boolean;
   created_at: string;
@@ -65,7 +66,7 @@ export async function fetchProductsByIds(ids: string[]): Promise<DbProduct[]> {
   return (data as DbProduct[]) ?? [];
 }
 
-export async function insertProduct(p: Omit<DbProduct, 'id' | 'created_at'>): Promise<DbProduct | null> {
+export async function insertProduct(p: Omit<DbProduct, 'id' | 'created_at'> & { gallery_urls?: string[] | null }): Promise<DbProduct | null> {
   if (!supabase) return null;
   const { data, error } = await supabase.from('products').insert(p).select().single();
   if (error) { console.error('[insertProduct]', error); return null; }

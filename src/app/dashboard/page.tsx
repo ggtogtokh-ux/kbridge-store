@@ -566,18 +566,22 @@ function ProductModal({ onClose, storeId, onSaved }: { onClose: () => void; stor
   const [price, setPrice] = useState('');
   const [origPrice, setOrigPrice] = useState('');
   const [stock, setStock] = useState('');
-  const [imgFile, setImgFile] = useState<File | null>(null);
-  const [imgPreview, setImgPreview] = useState('');
+  const [imgFiles, setImgFiles] = useState<{ file: File; preview: string }[]>([]);
   const [description, setDescription] = useState('');
   const [freeShipping, setFreeShipping] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState('');
   const [err, setErr] = useState('');
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImgFile(file);
-    setImgPreview(URL.createObjectURL(file));
+    const files = Array.from(e.target.files ?? []);
+    const newItems = files.map(file => ({ file, preview: URL.createObjectURL(file) }));
+    setImgFiles(prev => [...prev, ...newItems]);
+    e.target.value = '';
+  }
+
+  function removeImg(i: number) {
+    setImgFiles(prev => prev.filter((_, idx) => idx !== i));
   }
 
   async function uploadImage(file: File): Promise<string | null> {
@@ -596,11 +600,14 @@ function ProductModal({ onClose, storeId, onSaved }: { onClose: () => void; stor
     if (!name || !price) return;
     setSaving(true); setErr('');
 
-    let imgUrl: string | null = null;
-    if (imgFile) {
-      imgUrl = await uploadImage(imgFile);
-      if (!imgUrl) { setErr('Зураг оруулахад алдаа гарлаа.'); setSaving(false); return; }
+    const urls: string[] = [];
+    for (let i = 0; i < imgFiles.length; i++) {
+      setUploadProgress(`Зураг ${i + 1}/${imgFiles.length} оруулж байна...`);
+      const url = await uploadImage(imgFiles[i].file);
+      if (!url) { setErr(`${i + 1}-р зураг оруулахад алдаа гарлаа.`); setSaving(false); return; }
+      urls.push(url);
     }
+    setUploadProgress('');
 
     const result = await insertProduct({
       store_id: storeId,
@@ -609,7 +616,8 @@ function ProductModal({ onClose, storeId, onSaved }: { onClose: () => void; stor
       price: parseInt(price),
       original_price: origPrice ? parseInt(origPrice) : null,
       stock: stock ? parseInt(stock) : 0,
-      img_url: imgUrl,
+      img_url: urls[0] ?? null,
+      gallery_urls: urls.length > 0 ? urls : null,
       description: description || null,
       free_shipping: freeShipping,
     });
@@ -622,24 +630,30 @@ function ProductModal({ onClose, storeId, onSaved }: { onClose: () => void; stor
   return (
     <ModalShell title="Бараа нэмэх" onClose={onClose}>
       <form className="p-6 space-y-4" onSubmit={handleSubmit}>
-        <Field label="Зураг">
-          <label className="relative flex flex-col items-center justify-center w-full h-36 border-2 border-dashed border-line hover:border-ink cursor-pointer transition-colors bg-sand/30 overflow-hidden">
-            {imgPreview ? (
-              <img src={imgPreview} alt="" className="absolute inset-0 w-full h-full object-cover" />
-            ) : (
-              <div className="flex flex-col items-center gap-2 text-stone pointer-events-none">
-                <Upload size={22} strokeWidth={1.25} />
-                <span className="text-xs">Зураг сонгох</span>
-                <span className="text-[10px] text-mute">JPG, PNG, WEBP</span>
+        <Field label={`Зургууд (${imgFiles.length})`}>
+          <div className="grid grid-cols-3 gap-2">
+            {imgFiles.map((item, i) => (
+              <div key={i} className="relative aspect-square bg-sand overflow-hidden group">
+                <img src={item.preview} alt="" className="w-full h-full object-cover" />
+                {i === 0 && (
+                  <span className="absolute top-1 left-1 bg-gold text-ink text-[9px] px-1.5 py-0.5 font-semibold">ҮНДСЭН</span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => removeImg(i)}
+                  className="absolute top-1 right-1 w-5 h-5 bg-ink/70 text-ivory flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                >
+                  <X size={10} />
+                </button>
               </div>
-            )}
-            <input type="file" accept="image/*" onChange={handleFileChange} className="sr-only" />
-          </label>
-          {imgPreview && (
-            <button type="button" onClick={() => { setImgFile(null); setImgPreview(''); }} className="mt-1 text-xs text-live hover:underline">
-              Зургийг арилгах
-            </button>
-          )}
+            ))}
+            <label className="aspect-square border-2 border-dashed border-line hover:border-ink cursor-pointer flex flex-col items-center justify-center gap-1 text-stone transition-colors">
+              <Upload size={18} strokeWidth={1.25} />
+              <span className="text-[10px]">Нэмэх</span>
+              <input type="file" accept="image/*" multiple onChange={handleFileChange} className="sr-only" />
+            </label>
+          </div>
+          <p className="text-[10px] text-mute mt-1">Эхний зураг үндсэн зураг болно. Олон зураг нэгэн зэрэг сонгож болно.</p>
         </Field>
         <div className="grid grid-cols-2 gap-4">
           <Field label="Нэр (МН)"><input required value={name} onChange={e => setName(e.target.value)} placeholder="20번 백조패딩" className={inputCls} /></Field>
@@ -659,7 +673,7 @@ function ProductModal({ onClose, storeId, onSaved }: { onClose: () => void; stor
         {err && <p className="text-xs text-live">{err}</p>}
         <button type="submit" disabled={saving || !name || !price || !storeId} className="btn btn-ink w-full h-11 text-xs flex items-center justify-center gap-2 disabled:opacity-50">
           {saving
-            ? <><span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" /> {imgFile ? 'Зураг оруулж байна...' : 'Хадгалж байна...'}</>
+            ? <><span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" /> {uploadProgress || 'Хадгалж байна...'}</>
             : 'Бараа нэмэх'
           }
         </button>
