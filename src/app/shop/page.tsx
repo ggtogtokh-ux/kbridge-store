@@ -34,7 +34,7 @@ export default function ShopPage() {
   const [onlyLive, setOnlyLive] = useState(false);
   const [sort, setSort] = useState<Sort>('new');
   const [q, setQ] = useState('');
-  const [dbProducts, setDbProducts] = useState<Product[]>([]);
+  const [dbProducts, setDbProducts] = useState<Product[] | null>(null);
   const { d, pick, lang } = useI18n();
   const t = d.shop;
   const isKo = lang === 'ko';
@@ -49,19 +49,21 @@ export default function ShopPage() {
   }, []);
 
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase) { setDbProducts([]); return; }
     supabase.from('products').select('*').order('created_at', { ascending: false }).then(({ data }) => {
-      if (data) setDbProducts((data as DbProduct[]).map(dbToProduct));
+      setDbProducts(data ? (data as DbProduct[]).map(dbToProduct) : []);
     });
   }, []);
 
   const products = useMemo(() => {
+    if (dbProducts === null) return null;
     const catalogIds = new Set(catalogProducts.map(p => p.id));
     const newOnes = dbProducts.filter(p => !catalogIds.has(p.id));
     return [...newOnes, ...catalogProducts];
   }, [dbProducts]);
 
   const list = useMemo(() => {
+    if (!products) return null;
     let r = products.filter((p) =>
       (cat === 'all' || p.cat === cat) &&
       (!brand || p.brand === brand) &&
@@ -131,7 +133,7 @@ export default function ShopPage() {
       </div>
 
       <div className="flex items-center justify-between mb-8 text-xs text-stone">
-        <span className="tabular-nums">{t.count(list.length)}</span>
+        <span className="tabular-nums">{list ? t.count(list.length) : '...'}</span>
         {(brand || onlyLive || q) && (
           <button className="underline underline-offset-4" onClick={() => { setBrand(null); setOnlyLive(false); setQ(''); }}>
             {t.clear}
@@ -139,7 +141,17 @@ export default function ShopPage() {
         )}
       </div>
 
-      {list.length ? (
+      {!list ? (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 md:gap-x-6 gap-y-12 md:gap-y-16">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="animate-pulse">
+              <div className="aspect-[3/4] bg-sand" />
+              <div className="mt-3 h-3 bg-sand w-1/2" />
+              <div className="mt-2 h-4 bg-sand w-3/4" />
+            </div>
+          ))}
+        </div>
+      ) : list.length ? (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 md:gap-x-6 gap-y-12 md:gap-y-16">
           {list.map((p) => <ProductCard key={p.id} p={p} showNew />)}
         </div>
