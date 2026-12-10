@@ -663,7 +663,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
                   onClick={async () => {
                     setOrdering(true);
                     await createOrder({
-                      user_id: user?.id ?? null,
+                      buyer_id: user?.id ?? null,
                       product_id: orderProduct.id,
                       store_id: orderProduct.storeId ?? null,
                       live_id: isLive ? live.id : null,

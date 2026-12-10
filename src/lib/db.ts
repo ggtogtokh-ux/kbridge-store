@@ -27,7 +27,7 @@ export type DbProduct = {
 
 export type DbOrder = {
   id: string;
-  user_id: string | null;
+  buyer_id: string | null;
   product_id: string | null;
   store_id: string | null;
   live_id: string | null;
