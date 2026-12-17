@@ -18,19 +18,6 @@ function isFacebook(url: string) {
   return url.includes('facebook.com') || url.includes('fb.watch');
 }
 
-function isCloudflare(url: string) {
-  return url.includes('cloudflarestream.com') || url.includes('videodelivery.net');
-}
-
-function cfEmbedUrl(url: string): string | null {
-  // Extract UID from cloudflare stream HLS URL:
-  // https://customer-xxx.cloudflarestream.com/{uid}/manifest/video.m3u8
-  // https://videodelivery.net/{uid}/manifest/video.m3u8
-  const match = url.match(/(?:cloudflarestream\.com|videodelivery\.net)\/([a-f0-9]{30,})\//i);
-  const uid = match?.[1];
-  if (!uid) return null;
-  return `https://iframe.cloudflarestream.com/${uid}?autoplay=true&controls=true&loop=false`;
-}
 
 function fbEmbedUrl(url: string) {
   const encoded = encodeURIComponent(url);
@@ -57,7 +44,6 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
   const [muted, setMuted] = useState(true);
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [cfUnmuted, setCfUnmuted] = useState(false);
 
   // Sync externalMuted → YouTube iframe via postMessage
   useEffect(() => {
@@ -136,38 +122,6 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
     };
   }, [src]);
 
-  // Cloudflare Stream embed
-  // Start muted (browser autoplay policy blocks audio without user gesture).
-  // Show overlay button — clicking it is the user gesture that lets the remounted
-  // iframe autoplay with audio (key changes from 'cf-m' to 'cf-u').
-  if (src && isCloudflare(src)) {
-    const embedUrl = cfEmbedUrl(src);
-    if (embedUrl) {
-      return (
-        <div className="relative w-full h-full bg-ink">
-          <iframe
-            key={cfUnmuted ? 'cf-u' : 'cf-m'}
-            src={`${embedUrl}&muted=${cfUnmuted ? 'false' : 'true'}`}
-            className="absolute inset-0 w-full h-full"
-            allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture"
-            allowFullScreen
-          />
-          {!cfUnmuted && (
-            <div className="absolute bottom-4 left-1/2 -translate-x-1/2">
-              <button
-                onClick={() => setCfUnmuted(true)}
-                className="flex items-center gap-2 px-4 py-2 bg-ink/80 text-ivory text-sm tracking-wider hover:bg-ink transition-colors"
-              >
-                <VolumeX size={15} strokeWidth={1.5} />
-                Дуу асаах
-              </button>
-            </div>
-          )}
-        </div>
-      );
-    }
-  }
-
   // YouTube embed
   if (src && isYouTube(src)) {
     const embedUrl = ytEmbedUrl(src);
@@ -222,7 +176,7 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
         <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover" muted={muted} playsInline autoPlay />
       )}
       {connected && (
-        <div className="absolute bottom-0 inset-x-0 p-4 flex items-center justify-between opacity-0 group-hover:opacity-100 transition-opacity bg-gradient-to-t from-ink/60 to-transparent">
+        <div className="absolute bottom-0 inset-x-0 p-4 flex items-center justify-between opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity bg-gradient-to-t from-ink/60 to-transparent">
           <div className="flex items-center gap-2">
             <Wifi size={14} className="text-live" />
             {isLive && <span className="text-[10px] text-ivory/70 tracking-widest uppercase">Live</span>}
