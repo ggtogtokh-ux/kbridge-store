@@ -62,12 +62,19 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
 
     async function init() {
       if (destroyed) return;
+      if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
       const Hls = (await import('hls.js')).default;
       if (!videoRef.current || destroyed) return;
 
       if (Hls.isSupported()) {
         hls?.destroy();
-        hls = new Hls({ lowLatencyMode: true, manifestLoadingRetryDelay: 2000 });
+        hls = new Hls({
+          lowLatencyMode: true,
+          // Disable internal retries — we handle them ourselves so errors fire immediately
+          manifestLoadingMaxRetry: 0,
+          levelLoadingMaxRetry: 0,
+          fragLoadingMaxRetry: 2,
+        });
         hls.loadSource(src!);
         hls.attachMedia(videoRef.current);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -76,10 +83,13 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
           videoRef.current?.play().catch(() => {});
         });
         hls.on(Hls.Events.ERROR, (_e, data) => {
-          if (data.fatal) {
+          // Retry on any network error (404 manifest = stream not ready yet) or fatal error
+          const shouldRetry = data.fatal || data.type === Hls.ErrorTypes.NETWORK_ERROR;
+          if (shouldRetry && !retryTimer) {
             setConnected(false);
-            // Retry every 5s until stream starts
-            retryTimer = setTimeout(() => init(), 5000);
+            hls?.destroy();
+            hls = null;
+            retryTimer = setTimeout(() => { retryTimer = null; init(); }, 5000);
           }
         });
       } else if (videoRef.current.canPlayType('application/vnd.apple.mpegurl')) {
