@@ -77,7 +77,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
 
     const presenceKey = user?.id ?? anonKey.current;
 
-    // Load initial chat messages from DB
+    // Load historical messages from DB (for users joining mid-stream)
     supabase
       .from('live_chat_messages')
       .select('*')
@@ -85,7 +85,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
       .order('created_at', { ascending: true })
       .limit(80)
       .then(({ data }) => {
-        if (!data) return;
+        if (!data || data.length === 0) return;
         setMsgs(data.map((row: { user_key: string; user_name: string; text: string; kind?: string }) => ({
           id: idRef.current++,
           user: row.user_key === presenceKey ? '__me__' : row.user_name,
@@ -94,7 +94,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
         })));
       });
 
-    // Load initial pinned state
+    // Load initial pinned state from DB
     supabase
       .from('live_sessions')
       .select('pinned_message, pinned_product_index')
@@ -108,33 +108,26 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
       });
 
     const ch = supabase
-      .channel(`live-room-${live.id}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'live_chat_messages', filter: `live_id=eq.${live.id}` },
-        ({ new: row }) => {
-          if ((row as { user_key: string }).user_key === presenceKey) return;
-          setMsgs((prev) => [...prev, {
-            id: idRef.current++,
-            user: (row as { user_name: string }).user_name,
-            text: (row as { text: string }).text,
-            kind: ((row as { kind?: string }).kind === 'order' || (row as { kind?: string }).kind === 'host')
-              ? (row as { kind: 'order' | 'host' }).kind : undefined,
-          }]);
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'live_sessions', filter: `id=eq.${live.id}` },
-        ({ new: row }) => {
-          const r = row as { pinned_message?: { text: string; userName: string } | null; pinned_product_index?: number };
-          if ('pinned_message' in r) setPinnedChat(r.pinned_message ?? null);
-          if (typeof r.pinned_product_index === 'number') {
-            const idx = r.pinned_product_index;
-            if (idx >= 0 && idx < items.length) setPinned(idx);
-          }
-        }
-      )
+      .channel(`live-room-${live.id}`, {
+        config: {
+          broadcast: { self: false, ack: false },
+          presence: { key: presenceKey },
+        },
+      })
+      .on('broadcast', { event: 'chat' }, ({ payload }) => {
+        setMsgs((prev) => [...prev, {
+          id: idRef.current++,
+          user: payload.userName as string,
+          text: payload.text as string,
+        }]);
+      })
+      .on('broadcast', { event: 'pin' }, ({ payload }) => {
+        setPinnedChat(payload.msg ? { text: payload.msg.text as string, userName: payload.msg.userName as string } : null);
+      })
+      .on('broadcast', { event: 'pinned-product' }, ({ payload }) => {
+        const idx = payload.index as number;
+        if (idx >= 0 && idx < items.length) setPinned(idx);
+      })
       .on('presence', { event: 'sync' }, () => {
         setViewers(Object.keys(ch.presenceState()).length);
       })
@@ -155,12 +148,19 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
 
   const send = async () => {
     const text = draft.trim();
-    if (!text || !supabase) return;
+    if (!text) return;
     const id = idRef.current++;
     setMsgs((prev) => [...prev, { id, user: '__me__', text }]);
     setDraft('');
     const presenceKey = user?.id ?? anonKey.current;
-    await supabase.from('live_chat_messages').insert({
+    // Broadcast for real-time delivery
+    channelRef.current?.send({
+      type: 'broadcast',
+      event: 'chat',
+      payload: { userName: user?.name ?? 'Зочин', text },
+    });
+    // DB insert for persistence (new viewers loading the page will see it)
+    supabase?.from('live_chat_messages').insert({
       live_id: live.id,
       user_name: user?.name ?? 'Зочин',
       user_key: presenceKey,
@@ -170,11 +170,13 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
   const pinMsg = async (msg: Msg) => {
     const pinData = { text: msg.text, userName: msg.user === '__me__' ? (user?.name ?? 'Зочин') : msg.user };
     setPinnedChat(pinData);
-    if (supabase) await supabase.from('live_sessions').update({ pinned_message: pinData }).eq('id', live.id);
+    channelRef.current?.send({ type: 'broadcast', event: 'pin', payload: { msg: pinData } });
+    supabase?.from('live_sessions').update({ pinned_message: pinData }).eq('id', live.id);
   };
   const unpinMsg = async () => {
     setPinnedChat(null);
-    if (supabase) await supabase.from('live_sessions').update({ pinned_message: null }).eq('id', live.id);
+    channelRef.current?.send({ type: 'broadcast', event: 'pin', payload: { msg: null } });
+    supabase?.from('live_sessions').update({ pinned_message: null }).eq('id', live.id);
   };
 
   const heart = () => {
@@ -206,7 +208,8 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
 
   const pinProduct = async (idx: number) => {
     setPinned(idx);
-    if (supabase) await supabase.from('live_sessions').update({ pinned_product_index: idx }).eq('id', live.id);
+    channelRef.current?.send({ type: 'broadcast', event: 'pinned-product', payload: { index: idx } });
+    supabase?.from('live_sessions').update({ pinned_product_index: idx }).eq('id', live.id);
   };
 
   const buy = (item: Product) => {
