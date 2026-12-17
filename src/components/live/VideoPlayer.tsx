@@ -10,6 +10,8 @@ type Props = {
   externalMuted?: boolean;
 };
 
+type CfPlayer = { muted: boolean; play: () => Promise<void> };
+
 function isYouTube(url: string) {
   return url.includes('youtube.com') || url.includes('youtu.be') || url.startsWith('channel:') || url.startsWith('@');
 }
@@ -18,6 +20,16 @@ function isFacebook(url: string) {
   return url.includes('facebook.com') || url.includes('fb.watch');
 }
 
+function isCloudflare(url: string) {
+  return url.includes('cloudflarestream.com') || url.includes('videodelivery.net');
+}
+
+function cfEmbedUrl(url: string): string | null {
+  const match = url.match(/(?:cloudflarestream\.com|videodelivery\.net)\/([a-f0-9]{30,})\//i);
+  const uid = match?.[1];
+  if (!uid) return null;
+  return `https://iframe.cloudflarestream.com/${uid}?autoplay=true&controls=false&loop=false`;
+}
 
 function fbEmbedUrl(url: string) {
   const encoded = encodeURIComponent(url);
@@ -41,9 +53,22 @@ function ytEmbedUrl(url: string) {
 export default function VideoPlayer({ src, poster, isLive, externalMuted }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const cfIframeRef = useRef<HTMLIFrameElement>(null);
+  const cfPlayerRef = useRef<CfPlayer | null>(null);
   const [muted, setMuted] = useState(true);
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [cfUnmuted, setCfUnmuted] = useState(false);
+
+  // Load Cloudflare Stream SDK once
+  useEffect(() => {
+    if (!src || !isCloudflare(src)) return;
+    if (document.getElementById('cf-stream-sdk')) return;
+    const script = document.createElement('script');
+    script.id = 'cf-stream-sdk';
+    script.src = 'https://embed.cloudflarestream.com/embed/sdk.latest.js';
+    document.head.appendChild(script);
+  }, [src]);
 
   // Sync externalMuted → YouTube iframe via postMessage
   useEffect(() => {
@@ -67,7 +92,7 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
   }, [externalMuted]);
 
   useEffect(() => {
-    if (!src || isYouTube(src) || isFacebook(src)) return;
+    if (!src || isYouTube(src) || isFacebook(src) || isCloudflare(src)) return;
     let hls: import('hls.js').default | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let destroyed = false;
@@ -82,7 +107,6 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
         hls?.destroy();
         hls = new Hls({
           lowLatencyMode: true,
-          // Disable internal retries — we handle them ourselves so errors fire immediately
           manifestLoadingMaxRetry: 0,
           levelLoadingMaxRetry: 0,
           fragLoadingMaxRetry: 2,
@@ -95,7 +119,6 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
           videoRef.current?.play().catch(() => {});
         });
         hls.on(Hls.Events.ERROR, (_e, data) => {
-          // Retry on any network error (404 manifest = stream not ready yet) or fatal error
           const shouldRetry = data.fatal || data.type === Hls.ErrorTypes.NETWORK_ERROR;
           if (shouldRetry && !retryTimer) {
             setConnected(false);
@@ -121,6 +144,45 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
       hls?.destroy();
     };
   }, [src]);
+
+  // Cloudflare Stream — iframe embed with SDK-controlled audio
+  if (src && isCloudflare(src)) {
+    const embedUrl = cfEmbedUrl(src);
+    if (embedUrl) {
+      function handleCfUnmute() {
+        const w = window as unknown as { Stream?: (el: HTMLIFrameElement) => CfPlayer };
+        if (w.Stream && cfIframeRef.current) {
+          if (!cfPlayerRef.current) {
+            cfPlayerRef.current = w.Stream(cfIframeRef.current);
+          }
+          cfPlayerRef.current.muted = false;
+          cfPlayerRef.current.play().catch(() => {});
+        }
+        setCfUnmuted(true);
+      }
+
+      return (
+        <div className="relative w-full h-full bg-ink group">
+          <iframe
+            ref={cfIframeRef}
+            src={`${embedUrl}&muted=true`}
+            className="absolute inset-0 w-full h-full"
+            allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture"
+            allowFullScreen
+          />
+          <div className="absolute bottom-0 inset-x-0 p-4 flex items-center justify-end opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity bg-gradient-to-t from-ink/60 to-transparent pointer-events-none">
+            <button
+              onClick={handleCfUnmute}
+              className="pointer-events-auto text-ivory/80 hover:text-ivory transition-colors"
+              title="Дуу асаах"
+            >
+              {cfUnmuted ? <Volume2 size={18} strokeWidth={1.5} /> : <VolumeX size={18} strokeWidth={1.5} />}
+            </button>
+          </div>
+        </div>
+      );
+    }
+  }
 
   // YouTube embed
   if (src && isYouTube(src)) {
