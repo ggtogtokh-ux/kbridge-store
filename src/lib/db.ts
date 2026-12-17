@@ -32,9 +32,9 @@ export type DbProduct = {
 export type DbOrder = {
   id: string;
   buyer_id: string | null;
-  buyer_email: string | null;
+  buyer_email?: string | null;
   product_id: string | null;
-  product_name: string | null;
+  product_name?: string | null;
   store_id: string | null;
   live_id: string | null;
   quantity: number;
