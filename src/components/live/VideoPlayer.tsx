@@ -68,6 +68,17 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
     );
   }, [externalMuted]);
 
+  // Sync externalMuted → HLS native video element
+  useEffect(() => {
+    if (externalMuted === undefined) return;
+    const shouldMute = externalMuted !== false;
+    setMuted(shouldMute);
+    if (videoRef.current) {
+      videoRef.current.muted = shouldMute;
+      if (!shouldMute) videoRef.current.play().catch(() => {});
+    }
+  }, [externalMuted]);
+
   useEffect(() => {
     if (!src || isYouTube(src) || isFacebook(src)) return;
     let hls: import('hls.js').default | null = null;
