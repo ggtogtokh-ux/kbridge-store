@@ -39,13 +39,17 @@ export default function LiveSection() {
           .filter((row) => !catalogIds.has(row.id as string))
           .map((row) => {
             const streamUrl = (row.stream_url as string) ?? undefined;
+            const cfInputId = row.cf_input_id as string | undefined;
+            const img = cfInputId
+              ? `https://videodelivery.net/${cfInputId}/thumbnails/thumbnail.jpg`
+              : (streamUrl && ytThumbnail(streamUrl)) ?? 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200';
             return {
               id: row.id as string,
               title: { mn: (row.title as string) ?? 'Лайв', ko: (row.title_ko as string) ?? (row.title as string) ?? '라이브', en: (row.title as string) ?? 'Live' },
               host: (row.host_name as string) ?? 'KBridge',
               hostAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=120',
               viewers: (row.viewer_count as number) ?? 0,
-              img: (streamUrl && ytThumbnail(streamUrl)) ?? 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200',
+              img,
               status: 'live' as const,
               productIds: (row.product_ids as string[]) ?? [],
               streamUrl,

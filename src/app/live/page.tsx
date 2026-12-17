@@ -15,9 +15,16 @@ function ytThumbnail(url: string): string | null {
   return id ? `https://img.youtube.com/vi/${id}/maxresdefault.jpg` : null;
 }
 
+function cfThumbnail(cfInputId: string): string {
+  return `https://videodelivery.net/${cfInputId}/thumbnails/thumbnail.jpg`;
+}
+
 function mapRow(row: Record<string, unknown>): LiveSession {
   const streamUrl = (row.stream_url as string) ?? undefined;
-  const img = (streamUrl && ytThumbnail(streamUrl)) ?? DEFAULT_IMG;
+  const cfInputId = row.cf_input_id as string | undefined;
+  const img = cfInputId
+    ? cfThumbnail(cfInputId)
+    : (streamUrl && ytThumbnail(streamUrl)) ?? DEFAULT_IMG;
   return {
     id: row.id as string,
     title: {
@@ -44,12 +51,11 @@ export default function LivePage() {
     if (!supabase) return;
 
     function fetch() {
-      const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+      const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
       supabase!
         .from('live_sessions')
         .select('*')
-        .in('status', ['live', 'upcoming'])
-        .not('stream_url', 'is', null)
+        .in('status', ['live', 'upcoming', 'replay'])
         .gte('created_at', cutoff)
         .order('created_at', { ascending: false })
         .then(({ data, error }) => {
@@ -60,8 +66,6 @@ export default function LivePage() {
               .map(mapRow)
               .filter((l) => !catalogIds.has(l.id));
             setDbLives(fresh);
-          } else {
-            console.log('[LivePage] No live sessions in Supabase (data:', data, ')');
           }
         });
     }
