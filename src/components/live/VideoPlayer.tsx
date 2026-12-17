@@ -57,6 +57,7 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
   const [muted, setMuted] = useState(true);
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [cfUnmuted, setCfUnmuted] = useState(false);
 
   // Sync externalMuted → YouTube iframe via postMessage
   useEffect(() => {
@@ -135,21 +136,31 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
     };
   }, [src]);
 
-  // Cloudflare Stream embed (use Cloudflare's own player — avoids hls.js CORS/buffer issues)
+  // Cloudflare Stream embed
+  // Start muted (browser autoplay policy blocks audio without user gesture).
+  // Show overlay button — clicking it is the user gesture that lets the remounted
+  // iframe autoplay with audio (key changes from 'cf-m' to 'cf-u').
   if (src && isCloudflare(src)) {
-    const isMuted = externalMuted !== false;
     const embedUrl = cfEmbedUrl(src);
     if (embedUrl) {
-      const urlWithMute = `${embedUrl}&muted=${isMuted}`;
       return (
         <div className="relative w-full h-full bg-ink">
           <iframe
-            key={String(isMuted)}
-            src={urlWithMute}
+            key={cfUnmuted ? 'cf-u' : 'cf-m'}
+            src={`${embedUrl}&muted=${cfUnmuted ? 'false' : 'true'}`}
             className="absolute inset-0 w-full h-full"
             allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture"
             allowFullScreen
           />
+          {!cfUnmuted && (
+            <button
+              onClick={() => setCfUnmuted(true)}
+              className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink/50 hover:bg-ink/60 transition-colors cursor-pointer"
+            >
+              <VolumeX size={32} strokeWidth={1} className="text-ivory/70" />
+              <span className="text-ivory text-sm tracking-widest uppercase">Дуу асаах</span>
+            </button>
+          )}
         </div>
       );
     }
