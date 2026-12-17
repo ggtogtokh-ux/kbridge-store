@@ -9,6 +9,8 @@ export type Store = {
   description: string | null;
   avatar_url: string | null;
   created_at: string;
+  // Extended fields (optional, from joins)
+  stores?: { name: string } | null;
 };
 
 export type DbProduct = {
@@ -16,6 +18,7 @@ export type DbProduct = {
   store_id: string;
   name: string;
   name_ko: string | null;
+  category: string | null;
   price: number;
   original_price: number | null;
   stock: number;
@@ -29,7 +32,9 @@ export type DbProduct = {
 export type DbOrder = {
   id: string;
   buyer_id: string | null;
+  buyer_email: string | null;
   product_id: string | null;
+  product_name: string | null;
   store_id: string | null;
   live_id: string | null;
   quantity: number;
@@ -40,7 +45,6 @@ export type DbOrder = {
   phone: string | null;
   address: string | null;
   created_at: string;
-  product?: DbProduct | null;
 };
 
 export async function fetchAllStores(): Promise<Store[]> {
@@ -67,7 +71,33 @@ export async function fetchProductsByIds(ids: string[]): Promise<DbProduct[]> {
   return (data as DbProduct[]) ?? [];
 }
 
-export async function insertProduct(p: Omit<DbProduct, 'id' | 'created_at'> & { gallery_urls?: string[] | null }): Promise<DbProduct | null> {
+export async function fetchProductsByCategory(category: string, limit = 8): Promise<DbProduct[]> {
+  if (!supabase) return [];
+  const { data } = await supabase.from('products').select('*').eq('category', category).order('created_at', { ascending: false }).limit(limit);
+  return (data as DbProduct[]) ?? [];
+}
+
+export async function fetchLatestProducts(limit = 8): Promise<DbProduct[]> {
+  if (!supabase) return [];
+  const { data } = await supabase.from('products').select('*').order('created_at', { ascending: false }).limit(limit);
+  return (data as DbProduct[]) ?? [];
+}
+
+export async function fetchAllProducts(limit = 200): Promise<(DbProduct & { store_name?: string })[]> {
+  if (!supabase) return [];
+  const { data } = await supabase
+    .from('products')
+    .select('*, stores(name)')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (!data) return [];
+  return (data as (DbProduct & { stores?: { name: string } })[]).map(p => ({
+    ...p,
+    store_name: p.stores?.name,
+  }));
+}
+
+export async function insertProduct(p: Omit<DbProduct, 'id' | 'created_at'>): Promise<DbProduct | null> {
   if (!supabase) return null;
   const { data, error } = await supabase.from('products').insert(p).select().single();
   if (error) { console.error('[insertProduct]', error); return null; }
@@ -80,21 +110,65 @@ export async function deleteProduct(id: string): Promise<boolean> {
   return !error;
 }
 
+export async function updateProduct(id: string, p: Partial<Omit<DbProduct, 'id' | 'created_at' | 'store_id'>>): Promise<boolean> {
+  if (!supabase) return false;
+  const { error } = await supabase.from('products').update(p).eq('id', id);
+  if (error) console.error('[updateProduct]', error);
+  return !error;
+}
+
 export async function createOrder(o: Omit<DbOrder, 'id' | 'created_at' | 'product'>): Promise<DbOrder | null> {
   if (!supabase) { console.error('[createOrder] supabase is null'); return null; }
   const { data, error } = await supabase.from('orders').insert(o).select().single();
   if (error) { console.error('[createOrder] error:', error.message, error.details, error.hint); return null; }
+  if (o.product_id) {
+    const { data: prod } = await supabase.from('products').select('stock').eq('id', o.product_id).single();
+    if (prod && prod.stock > 0) {
+      await supabase.from('products').update({ stock: Math.max(0, prod.stock - o.quantity) }).eq('id', o.product_id);
+    }
+  }
   return data as DbOrder;
 }
 
 export async function fetchStoreOrders(storeId: string): Promise<DbOrder[]> {
   if (!supabase) return [];
-  const { data } = await supabase
+  const { data: products } = await supabase.from('products').select('id').eq('store_id', storeId);
+  const ids = (products ?? []).map((p: { id: string }) => p.id);
+  let query = supabase
     .from('orders')
-    .select('*, product:product_id(name, img_url, price)')
-    .eq('store_id', storeId)
+    .select('*')
     .order('created_at', { ascending: false })
     .limit(100);
+  if (ids.length > 0) {
+    query = query.or(`store_id.eq.${storeId},product_id.in.(${ids.join(',')})`);
+  } else {
+    query = query.eq('store_id', storeId);
+  }
+  const { data, error } = await query;
+  if (error) console.error('[fetchStoreOrders]', error);
+  return (data as DbOrder[]) ?? [];
+}
+
+export async function fetchUserOrders(userId: string): Promise<DbOrder[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*')
+    .eq('buyer_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (error) console.error('[fetchUserOrders]', error);
+  return (data as DbOrder[]) ?? [];
+}
+
+export async function fetchAllOrders(): Promise<DbOrder[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(200);
+  if (error) console.error('[fetchAllOrders]', error);
   return (data as DbOrder[]) ?? [];
 }
 
