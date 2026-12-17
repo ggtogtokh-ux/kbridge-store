@@ -55,15 +55,19 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
   }, [externalMuted]);
 
   useEffect(() => {
-    if (!src || isYouTube(src)) return;
+    if (!src || isYouTube(src) || isFacebook(src)) return;
     let hls: import('hls.js').default | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let destroyed = false;
 
     async function init() {
+      if (destroyed) return;
       const Hls = (await import('hls.js')).default;
-      if (!videoRef.current) return;
+      if (!videoRef.current || destroyed) return;
 
       if (Hls.isSupported()) {
-        hls = new Hls({ lowLatencyMode: true });
+        hls?.destroy();
+        hls = new Hls({ lowLatencyMode: true, manifestLoadingRetryDelay: 2000 });
         hls.loadSource(src!);
         hls.attachMedia(videoRef.current);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -71,7 +75,13 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
           setLoading(false);
           videoRef.current?.play().catch(() => {});
         });
-        hls.on(Hls.Events.ERROR, () => { setConnected(false); });
+        hls.on(Hls.Events.ERROR, (_e, data) => {
+          if (data.fatal) {
+            setConnected(false);
+            // Retry every 5s until stream starts
+            retryTimer = setTimeout(() => init(), 5000);
+          }
+        });
       } else if (videoRef.current.canPlayType('application/vnd.apple.mpegurl')) {
         videoRef.current.src = src!;
         videoRef.current.addEventListener('loadedmetadata', () => {
@@ -83,7 +93,11 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
     }
 
     init();
-    return () => hls?.destroy();
+    return () => {
+      destroyed = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      hls?.destroy();
+    };
   }, [src]);
 
   // YouTube embed
