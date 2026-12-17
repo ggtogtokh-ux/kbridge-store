@@ -14,6 +14,15 @@ function isYouTube(url: string) {
   return url.includes('youtube.com') || url.includes('youtu.be') || url.startsWith('channel:') || url.startsWith('@');
 }
 
+function isFacebook(url: string) {
+  return url.includes('facebook.com') || url.includes('fb.watch');
+}
+
+function fbEmbedUrl(url: string) {
+  const encoded = encodeURIComponent(url);
+  return `https://www.facebook.com/plugins/video.php?href=${encoded}&show_text=false&autoplay=true&allowfullscreen=true`;
+}
+
 function ytEmbedUrl(url: string) {
   if (url.startsWith('channel:')) {
     const channelId = url.replace('channel:', '').trim();
@@ -93,6 +102,20 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
         </div>
       );
     }
+  }
+
+  // Facebook embed
+  if (src && isFacebook(src)) {
+    return (
+      <div className="relative w-full h-full bg-ink">
+        <iframe
+          src={fbEmbedUrl(src)}
+          className="absolute inset-0 w-full h-full"
+          allow="autoplay; fullscreen; encrypted-media"
+          allowFullScreen
+        />
+      </div>
+    );
   }
 
   // HLS / placeholder

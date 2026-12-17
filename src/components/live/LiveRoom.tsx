@@ -86,6 +86,10 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
       .on('broadcast', { event: 'pin' }, ({ payload }) => {
         setPinnedChat(payload.msg ? { text: payload.msg.text as string, userName: payload.msg.userName as string } : null);
       })
+      .on('broadcast', { event: 'pinned-product' }, ({ payload }) => {
+        const idx = payload.index as number;
+        if (idx >= 0 && idx < items.length) setPinned(idx);
+      })
       .on('presence', { event: 'sync' }, () => {
         type P = { pinned?: { text: string; userName: string } | null };
         const state = ch.presenceState<P>();
@@ -162,6 +166,15 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
     router.push('/live');
   };
 
+  const pinProduct = (idx: number) => {
+    setPinned(idx);
+    channelRef.current?.send({
+      type: 'broadcast',
+      event: 'pinned-product',
+      payload: { index: idx },
+    });
+  };
+
   const buy = (item: Product) => {
     const lp = live.livePrices?.[item.id];
     add({
@@ -172,6 +185,10 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
     });
     if (isLive) setMsgs((m) => [...m, { id: idRef.current++, user: '__me__', text: item.name, kind: 'order' }]);
   };
+
+  const orderLivePrice = orderProduct
+    ? (isLive ? (live.livePrices?.[orderProduct.id] ?? orderProduct.price) : orderProduct.price)
+    : 0;
 
   const mm = String(Math.floor(secs / 60)).padStart(2, '0');
   const ss = String(secs % 60).padStart(2, '0');
@@ -320,7 +337,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
                 className="shrink-0 flex items-center gap-1.5 h-11 px-3 bg-gold/90 hover:bg-gold text-ink text-[11px] font-semibold transition-colors"
               >
                 <ShoppingBag size={13} />
-                <span>라이브 상품 {items.length}</span>
+                <span>{t.liveProducts(items.length)}</span>
               </button>
             )}
             <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex-1 flex focus-within:border-ink">
@@ -395,7 +412,8 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
                   </div>
                 )}
                 <div className="mt-6 flex gap-2">
-                  <button onClick={() => buy(p)} className="btn btn-ink flex-1">{isLive ? t.buyLive : t.add}</button>
+                  <button onClick={() => buy(p)} className="btn btn-line flex-1">{isLive ? t.buyLive : t.add}</button>
+                  <button onClick={() => setOrderProduct(p)} className="btn btn-ink flex-1">{t.buyNow}</button>
                 </div>
                 <p className="text-[11px] text-stone mt-2">{p.stock <= 8 ? t.stock(p.stock) : t.inStock}</p>
               </div>
@@ -408,28 +426,64 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
               <span className="eyebrow text-ink">{t.shelf}</span>
               <span className="text-xs text-stone tabular-nums">{items.length}</span>
             </div>
-            <ul className="divide-y divide-line border-y border-line">
-              {items.map((it, i) => {
-                const lp = live.livePrices?.[it.id];
-                return (
-                  <li key={it.id} className={`flex items-center gap-4 py-4 ${i === pinned ? 'bg-paper' : ''}`}>
-                    <button onClick={() => setPinned(i)} className="flex items-center gap-4 flex-1 min-w-0 text-left">
-                      <span className="text-[11px] text-mute w-5 tabular-nums">{String(i + 1).padStart(2, '0')}</span>
-                      <img src={it.img} alt="" className="w-12 h-16 object-cover" />
-                      <span className="min-w-0">
-                        <span className="block text-[13px] truncate">{it.name}</span>
-                        <span className="block text-[12px] tabular-nums mt-0.5">
-                          <span className={lp && isLive ? 'text-live' : ''}>{fmtPrice(lp && isLive ? lp : it.price)}</span>
-                          {lp && isLive && <span className="ml-2 text-mute line-through">{fmtPrice(it.price)}</span>}
-                        </span>
-                        {i === pinned && isLive && <span className="text-[9px] tracking-[0.2em] uppercase text-live">{t.now}</span>}
-                      </span>
-                    </button>
-                    <button onClick={() => buy(it)} className="text-[10.5px] tracking-[0.2em] uppercase link-u shrink-0 pr-2">{t.addShort}</button>
-                  </li>
-                );
-              })}
-            </ul>
+            {items.length === 0 ? (
+              <p className="text-sm text-stone py-8 text-center border border-dashed border-line">Бараа сонгоогүй байна</p>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                {items.map((it, i) => {
+                  const lp = live.livePrices?.[it.id];
+                  const isCurrent = i === pinned && isLive;
+                  return (
+                    <div key={it.id} className={`relative group border transition-colors ${isCurrent ? 'border-live' : 'border-line hover:border-ink'}`}>
+                      {isCurrent && (
+                        <span className="absolute top-2 left-2 z-10 bg-live text-ivory text-[9px] tracking-widest uppercase px-2 py-0.5 pointer-events-none">{t.now}</span>
+                      )}
+                      {canManage && isLive && !isCurrent && (
+                        <button
+                          onClick={() => pinProduct(i)}
+                          title="Одоо үзүүлэх"
+                          className="absolute top-2 left-2 z-10 bg-ink/70 text-ivory text-[9px] tracking-widest uppercase px-2 py-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                          Pin
+                        </button>
+                      )}
+                      <button
+                        onClick={() => canManage ? pinProduct(i) : setPinned(i)}
+                        className="block w-full aspect-[3/4] bg-sand overflow-hidden"
+                      >
+                        <img src={it.img} alt={it.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
+                      </button>
+                      <div className="p-3">
+                        <p className="text-[12px] leading-snug mb-1 truncate">{it.name}</p>
+                        <div className="flex items-baseline gap-1.5 mb-2">
+                          <span className={`text-[13px] tabular-nums ${lp && isLive ? 'text-live' : ''}`}>
+                            {fmtPrice(lp && isLive ? lp : it.price)}
+                          </span>
+                          {lp && isLive && <span className="text-[11px] text-mute line-through">{fmtPrice(it.price)}</span>}
+                        </div>
+                        {it.stock > 0 && it.stock <= 5 && (
+                          <p className="text-[10px] text-live mb-2">Үлдэгдэл {it.stock}ш</p>
+                        )}
+                        <div className="flex gap-1.5">
+                          <button
+                            onClick={() => buy(it)}
+                            className="flex-1 h-8 border border-line hover:border-ink text-[9.5px] tracking-[0.15em] uppercase transition-colors"
+                          >
+                            {t.addShort}
+                          </button>
+                          <button
+                            onClick={() => setOrderProduct(it)}
+                            className="flex-1 h-8 bg-ink text-ivory text-[9.5px] tracking-[0.15em] uppercase hover:bg-gold hover:text-ink transition-colors"
+                          >
+                            {t.buyNow}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {others.length > 0 && (
@@ -531,10 +585,10 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
             <div className="flex items-center justify-between px-5 py-4 border-b border-line">
               {sheetProduct ? (
                 <button onClick={() => setSheetProduct(null)} className="flex items-center gap-1 text-sm text-stone">
-                  <ChevronLeft size={16} /> 목록으로
+                  <ChevronLeft size={16} /> {t.backToList}
                 </button>
               ) : (
-                <span className="text-sm font-medium">라이브 상품 {items.length}</span>
+                <span className="text-sm font-medium">{t.liveProducts(items.length)}</span>
               )}
               <button onClick={() => { setShowSheet(false); setSheetProduct(null); }}><X size={18} className="text-stone" /></button>
             </div>
@@ -558,7 +612,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
                       <p className="text-[13px] font-medium truncate">{item.name}</p>
                       <p className="text-[13px] tabular-nums mt-1">{fmtPrice(item.price)}</p>
                       {item.orig && <p className="text-[11px] text-mute line-through">{fmtPrice(item.orig)}</p>}
-                      {item.freeShipping && <p className="text-[10px] text-emerald-600 mt-0.5">무료배송</p>}
+                      {item.freeShipping && <p className="text-[10px] text-emerald-600 mt-0.5">{t.freeShipping}</p>}
                     </div>
                     <ChevronRight size={16} className="text-mute shrink-0" />
                   </button>
@@ -574,11 +628,16 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
                   <p className="text-[11px] text-stone uppercase tracking-widest">{sheetProduct.brand}</p>
                   <h3 className="display text-2xl">{sheetProduct.name}</h3>
                   <div className="flex items-baseline gap-3">
-                    <span className="text-xl tabular-nums text-live font-medium">{fmtPrice(sheetProduct.price)}</span>
-                    {sheetProduct.orig && <span className="text-sm text-mute line-through">{fmtPrice(sheetProduct.orig)}</span>}
+                    <span className="text-xl tabular-nums text-live font-medium">
+                      {fmtPrice(isLive && live.livePrices?.[sheetProduct.id] ? (live.livePrices[sheetProduct.id] ?? sheetProduct.price) : sheetProduct.price)}
+                    </span>
+                    {(isLive && live.livePrices?.[sheetProduct.id])
+                      ? <span className="text-sm text-mute line-through">{fmtPrice(sheetProduct.price)}</span>
+                      : sheetProduct.orig && <span className="text-sm text-mute line-through">{fmtPrice(sheetProduct.orig)}</span>
+                    }
                   </div>
                   {sheetProduct.freeShipping && (
-                    <p className="text-xs text-emerald-600 flex items-center gap-1"><Check size={12} /> 무료배송</p>
+                    <p className="text-xs text-emerald-600 flex items-center gap-1"><Check size={12} /> {t.freeShipping}</p>
                   )}
                   <p className="text-xs text-stone">{t.stock(sheetProduct.stock)}</p>
                 </div>
@@ -593,7 +652,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
                     onClick={() => { setOrderProduct(sheetProduct); setShowSheet(false); setSheetProduct(null); }}
                     className="flex-1 btn btn-ink h-12 text-sm"
                   >
-                    구매하기
+                    {t.buyNow}
                   </button>
                 </div>
               </div>
@@ -608,7 +667,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
           <div className="absolute inset-0 bg-ink/50" onClick={() => { if (!ordering) { setOrderProduct(null); setOrderDone(false); } }} />
           <div className="relative bg-ivory w-full sm:max-w-md sm:mx-4 max-h-[90vh] overflow-y-auto z-10">
             <div className="flex items-center justify-between px-5 py-4 border-b border-line">
-              <span className="text-sm font-medium">주문하기</span>
+              <span className="text-sm font-medium">{t.placeOrder}</span>
               {!ordering && <button onClick={() => { setOrderProduct(null); setOrderDone(false); }}><X size={18} className="text-stone" /></button>}
             </div>
             {orderDone ? (
@@ -627,34 +686,39 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
                   <div>
                     <p className="text-xs text-stone">{orderProduct.brand}</p>
                     <p className="text-sm font-medium">{orderProduct.name}</p>
-                    <p className="text-sm tabular-nums mt-0.5 text-live">{fmtPrice(orderProduct.price)}</p>
+                    <div className="flex items-baseline gap-2 mt-0.5">
+                      <p className="text-sm tabular-nums text-live">{fmtPrice(orderLivePrice)}</p>
+                      {orderLivePrice !== orderProduct.price && (
+                        <p className="text-xs text-mute line-through tabular-nums">{fmtPrice(orderProduct.price)}</p>
+                      )}
+                    </div>
                   </div>
                 </div>
                 <div className="space-y-3">
                   <div>
-                    <label className="eyebrow block mb-1.5">이름 (Нэр)</label>
+                    <label className="eyebrow block mb-1.5">{t.formName}</label>
                     <input
                       value={orderForm.name}
                       onChange={e => setOrderForm(f => ({ ...f, name: e.target.value }))}
-                      placeholder="홍길동"
+                      placeholder={t.namePlaceholder}
                       className="w-full border border-line focus:border-ink outline-none px-3 h-10 text-sm bg-transparent"
                     />
                   </div>
                   <div>
-                    <label className="eyebrow block mb-1.5">전화번호 (Утас)</label>
+                    <label className="eyebrow block mb-1.5">{t.formPhone}</label>
                     <input
                       value={orderForm.phone}
                       onChange={e => setOrderForm(f => ({ ...f, phone: e.target.value }))}
-                      placeholder="010-0000-0000"
+                      placeholder={t.phonePlaceholder}
                       className="w-full border border-line focus:border-ink outline-none px-3 h-10 text-sm bg-transparent"
                     />
                   </div>
                   <div>
-                    <label className="eyebrow block mb-1.5">주소 (Хаяг)</label>
+                    <label className="eyebrow block mb-1.5">{t.formAddress}</label>
                     <input
                       value={orderForm.address}
                       onChange={e => setOrderForm(f => ({ ...f, address: e.target.value }))}
-                      placeholder="서울시 강남구..."
+                      placeholder={t.addressPlaceholder}
                       className="w-full border border-line focus:border-ink outline-none px-3 h-10 text-sm bg-transparent"
                     />
                   </div>
@@ -668,12 +732,14 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
                     const isUuid = /^[0-9a-f-]{36}$/.test(orderProduct.id);
                     const result = await createOrder({
                       buyer_id: user?.id ?? null,
+                      buyer_email: user?.email ?? null,
                       product_id: isUuid ? orderProduct.id : null,
+                      product_name: orderProduct.name,
                       store_id: orderProduct.storeId ?? null,
                       live_id: isLive ? live.id : null,
                       quantity: 1,
-                      unit_price: orderProduct.price,
-                      total: orderProduct.price,
+                      unit_price: orderLivePrice,
+                      total: orderLivePrice,
                       status: 'pending',
                       customer_name: orderForm.name || null,
                       phone: orderForm.phone || null,
@@ -691,7 +757,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
                 >
                   {ordering
                     ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" />
-                    : 'Захиалга баталгаажуулах'
+                    : t.confirmOrder
                   }
                 </button>
               </div>
