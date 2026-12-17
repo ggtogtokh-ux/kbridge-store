@@ -153,13 +153,15 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
             allowFullScreen
           />
           {!cfUnmuted && (
-            <button
-              onClick={() => setCfUnmuted(true)}
-              className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink/50 hover:bg-ink/60 transition-colors cursor-pointer"
-            >
-              <VolumeX size={32} strokeWidth={1} className="text-ivory/70" />
-              <span className="text-ivory text-sm tracking-widest uppercase">Дуу асаах</span>
-            </button>
+            <div className="absolute bottom-4 left-1/2 -translate-x-1/2">
+              <button
+                onClick={() => setCfUnmuted(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-ink/80 text-ivory text-sm tracking-wider hover:bg-ink transition-colors"
+              >
+                <VolumeX size={15} strokeWidth={1.5} />
+                Дуу асаах
+              </button>
+            </div>
           )}
         </div>
       );
