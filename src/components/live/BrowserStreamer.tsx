@@ -82,6 +82,25 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
       const answerSdp = await res.text();
       await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
 
+      // Wait for actual WebRTC media connection (ICE + DTLS handshake)
+      await new Promise<void>((resolve, reject) => {
+        if (pc.connectionState === 'connected') { resolve(); return; }
+        const timer = setTimeout(
+          () => reject(new Error('WebRTC холболт 20 секундын дотор тогтоогдсонгүй')),
+          20000
+        );
+        pc.onconnectionstatechange = () => {
+          console.log('[WHIP] connectionState:', pc.connectionState);
+          if (pc.connectionState === 'connected') {
+            clearTimeout(timer);
+            resolve();
+          } else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+            clearTimeout(timer);
+            reject(new Error('WebRTC connection failed: ' + pc.connectionState));
+          }
+        };
+      });
+
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
           setStatus('error');

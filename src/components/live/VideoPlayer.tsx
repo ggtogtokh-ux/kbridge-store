@@ -18,6 +18,20 @@ function isFacebook(url: string) {
   return url.includes('facebook.com') || url.includes('fb.watch');
 }
 
+function isCloudflare(url: string) {
+  return url.includes('cloudflarestream.com') || url.includes('videodelivery.net');
+}
+
+function cfEmbedUrl(url: string): string | null {
+  // Extract UID from cloudflare stream HLS URL:
+  // https://customer-xxx.cloudflarestream.com/{uid}/manifest/video.m3u8
+  // https://videodelivery.net/{uid}/manifest/video.m3u8
+  const match = url.match(/(?:cloudflarestream\.com|videodelivery\.net)\/([a-f0-9]{30,})\//i);
+  const uid = match?.[1];
+  if (!uid) return null;
+  return `https://iframe.cloudflarestream.com/${uid}?autoplay=true&muted=true&controls=true&loop=false`;
+}
+
 function fbEmbedUrl(url: string) {
   const encoded = encodeURIComponent(url);
   return `https://www.facebook.com/plugins/video.php?href=${encoded}&show_text=false&autoplay=true&allowfullscreen=true`;
@@ -109,6 +123,23 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
       hls?.destroy();
     };
   }, [src]);
+
+  // Cloudflare Stream embed (use Cloudflare's own player — avoids hls.js CORS/buffer issues)
+  if (src && isCloudflare(src)) {
+    const embedUrl = cfEmbedUrl(src);
+    if (embedUrl) {
+      return (
+        <div className="relative w-full h-full bg-ink">
+          <iframe
+            src={embedUrl}
+            className="absolute inset-0 w-full h-full"
+            allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture"
+            allowFullScreen
+          />
+        </div>
+      );
+    }
+  }
 
   // YouTube embed
   if (src && isYouTube(src)) {
