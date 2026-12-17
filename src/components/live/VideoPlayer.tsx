@@ -29,7 +29,7 @@ function cfEmbedUrl(url: string): string | null {
   const match = url.match(/(?:cloudflarestream\.com|videodelivery\.net)\/([a-f0-9]{30,})\//i);
   const uid = match?.[1];
   if (!uid) return null;
-  return `https://iframe.cloudflarestream.com/${uid}?autoplay=true&muted=true&controls=true&loop=false`;
+  return `https://iframe.cloudflarestream.com/${uid}?autoplay=true&controls=true&loop=false`;
 }
 
 function fbEmbedUrl(url: string) {
@@ -126,12 +126,15 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
 
   // Cloudflare Stream embed (use Cloudflare's own player — avoids hls.js CORS/buffer issues)
   if (src && isCloudflare(src)) {
+    const isMuted = externalMuted !== false;
     const embedUrl = cfEmbedUrl(src);
     if (embedUrl) {
+      const urlWithMute = `${embedUrl}&muted=${isMuted}`;
       return (
         <div className="relative w-full h-full bg-ink">
           <iframe
-            src={embedUrl}
+            key={String(isMuted)}
+            src={urlWithMute}
             className="absolute inset-0 w-full h-full"
             allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture"
             allowFullScreen

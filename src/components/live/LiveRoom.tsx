@@ -76,8 +76,20 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
     if (!isLive) return;
 
     const presenceKey = user?.id ?? anonKey.current;
+
+    // Explicitly set Realtime auth token so anonymous users can also subscribe
+    supabase.auth.getSession().then(({ data }) => {
+      const token = data.session?.access_token ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
+      if (token) supabase!.realtime.setAuth(token);
+    });
+
     const ch = supabase
-      .channel(`live-chat-${live.id}`, { config: { presence: { key: presenceKey } } })
+      .channel(`live-chat-${live.id}`, {
+        config: {
+          broadcast: { self: false, ack: false },
+          presence: { key: presenceKey },
+        },
+      })
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
         if (payload.senderKey === presenceKey) return;
         const id = payload.id as number;
@@ -93,9 +105,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
       .on('presence', { event: 'sync' }, () => {
         type P = { pinned?: { text: string; userName: string } | null };
         const state = ch.presenceState<P>();
-        // Update real viewer count
         setViewers(Object.keys(state).length);
-        // Late joiner: get current pinned message from host
         const pinned = Object.values(state).flat().find((p) => p.pinned !== undefined)?.pinned;
         if (pinned) setPinnedChat(pinned);
       })

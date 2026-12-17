@@ -130,13 +130,21 @@ export async function createOrder(o: Omit<DbOrder, 'id' | 'created_at' | 'produc
   return data as DbOrder;
 }
 
+function mergeProductName(o: Record<string, unknown>): DbOrder {
+  const joined = o.products as { name: string } | null | undefined;
+  return {
+    ...(o as DbOrder),
+    product_name: (o.product_name as string | null) ?? joined?.name ?? null,
+  };
+}
+
 export async function fetchStoreOrders(storeId: string): Promise<DbOrder[]> {
   if (!supabase) return [];
   const { data: products } = await supabase.from('products').select('id').eq('store_id', storeId);
   const ids = (products ?? []).map((p: { id: string }) => p.id);
   let query = supabase
     .from('orders')
-    .select('*')
+    .select('*, products(name)')
     .order('created_at', { ascending: false })
     .limit(100);
   if (ids.length > 0) {
@@ -146,30 +154,30 @@ export async function fetchStoreOrders(storeId: string): Promise<DbOrder[]> {
   }
   const { data, error } = await query;
   if (error) console.error('[fetchStoreOrders]', error);
-  return (data as DbOrder[]) ?? [];
+  return ((data ?? []) as Record<string, unknown>[]).map(mergeProductName);
 }
 
 export async function fetchUserOrders(userId: string): Promise<DbOrder[]> {
   if (!supabase) return [];
   const { data, error } = await supabase
     .from('orders')
-    .select('*')
+    .select('*, products(name)')
     .eq('buyer_id', userId)
     .order('created_at', { ascending: false })
     .limit(50);
   if (error) console.error('[fetchUserOrders]', error);
-  return (data as DbOrder[]) ?? [];
+  return ((data ?? []) as Record<string, unknown>[]).map(mergeProductName);
 }
 
 export async function fetchAllOrders(): Promise<DbOrder[]> {
   if (!supabase) return [];
   const { data, error } = await supabase
     .from('orders')
-    .select('*')
+    .select('*, products(name)')
     .order('created_at', { ascending: false })
     .limit(200);
   if (error) console.error('[fetchAllOrders]', error);
-  return (data as DbOrder[]) ?? [];
+  return ((data ?? []) as Record<string, unknown>[]).map(mergeProductName);
 }
 
 export async function updateOrderStatus(id: string, status: DbOrder['status']): Promise<void> {
