@@ -12,6 +12,8 @@ export function letterAvatar(name: string): string {
 
 /** A "live" row older than this that was never ended is treated as abandoned. */
 export const STALE_LIVE_MS = 12 * 60 * 60 * 1000;
+/** No heartbeat from the broadcaster for this long → treat as off air. */
+export const OFFLINE_MS = 2 * 60 * 1000;
 
 function ytThumbnail(url: string): string | null {
   const id = url.match(/(?:v=|youtu\.be\/|\/live\/)([^&?/]+)/)?.[1];
@@ -27,6 +29,10 @@ export function mapLiveRow(row: Record<string, unknown>): LiveSession {
     : (streamUrl && ytThumbnail(streamUrl)) || (row.cover_image as string) || DEFAULT_IMG;
   let status = (row.status as LiveSession['status']) ?? 'live';
   if (status === 'live' && row.created_at && Date.now() - new Date(row.created_at as string).getTime() > STALE_LIVE_MS) {
+    status = 'replay';
+  }
+  // Browser studio sends a heartbeat; if it stopped (tab closed, phone locked) the live is off air
+  if (status === 'live' && row.last_seen_at && Date.now() - new Date(row.last_seen_at as string).getTime() > OFFLINE_MS) {
     status = 'replay';
   }
   return {
@@ -60,7 +66,7 @@ export async function fetchLiveNow(): Promise<LiveSession[]> {
     .order('created_at', { ascending: false })
     .limit(30);
   if (error) { console.error('[fetchLiveNow]', error.message); return []; }
-  return withHosts((data as Record<string, unknown>[]).map(mapLiveRow));
+  return withHosts((data as Record<string, unknown>[]).map(mapLiveRow).filter((l) => l.status === 'live'));
 }
 
 /** Attach store name + logo to sessions (host shown on the live screen). */

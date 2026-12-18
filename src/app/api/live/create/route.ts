@@ -16,6 +16,23 @@ export async function POST(req: Request) {
   const seller = await requireSeller(req, db);
   if ('error' in seller) return NextResponse.json({ error: seller.error }, { status: seller.status });
 
+  // 0. One live per store: end this store's previous lives that were never closed
+  if (seller.storeId) {
+    const { data: stale } = await db.from('live_sessions').select('*').eq('store_id', seller.storeId).eq('status', 'live');
+    for (const row of stale ?? []) {
+      if (row.cf_input_id) {
+        await fetch(`${cf.base}/${row.cf_input_id}`, {
+          method: 'PUT', headers: cf.headers,
+          body: JSON.stringify({ enabled: false, meta: { name: `${row.title ?? 'live'} (ended)` } }),
+        }).catch(() => {});
+      }
+    }
+    if (stale?.length) {
+      await db.from('live_sessions').update({ status: 'replay', ended_at: new Date().toISOString() })
+        .in('id', stale.map((r) => r.id));
+    }
+  }
+
   // 1. Create Cloudflare Stream live input
   let result: {
     uid: string;
@@ -58,6 +75,7 @@ export async function POST(req: Request) {
     cf_input_id: result.uid,
     product_ids: Array.isArray(body.productIds) ? body.productIds : [],
     store_id: seller.storeId,
+    last_seen_at: new Date().toISOString(),
   };
 
   // 2. Save session. If an older DB is missing optional columns, retry without them.

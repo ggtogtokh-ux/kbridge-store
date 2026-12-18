@@ -114,6 +114,11 @@ const mn = {
     after: 'YouTube/Facebook дээр лайв эхлүүлсний дараа:', step1: '1. Тухайн видеоны URL-г хуулж авна', step2: '2. Dashboard → Live хэсгийн ✏️ дарж URL оруулна', step3: '3. Үзэгчид KBridge дотор лайв үзэж, бараа захиалах боломжтой болно',
     link: 'Лайвын холбоос', linkHint: 'Энэ линкийг Facebook/Instagram-д нийтэлж, үзэгчдээс захиалга авна.', end: 'Дуусгах', status: { all: 'Бүгд', pending: 'Хүлээгдэж байна', confirmed: 'Баталгаажсан', shipping: 'Хүргэгдэж байна', delivered: 'Хүлээн авсан', cancelled: 'Цуцлагдсан' } as Record<string, string>,
   },
+  notify: {
+    newOrder: '🛍 Шинэ захиалга!', body: (p: string, price: string, who: string) => `${p} · ${price} · ${who}`,
+    enable: 'Захиалгын мэдэгдэл асаах', enableSub: 'Шинэ захиалга орж ирэхэд утас/компьютерт мэдэгдэл ирнэ', enabled: 'Мэдэгдэл асаалттай',
+    blocked: 'Мэдэгдэл браузерт хаалттай байна. Браузерын тохиргооноос зөвшөөрнө үү.', view: 'Харах', customer: 'Үйлчлүүлэгч',
+  },
   notFound: { title: 'Хуудас олдсонгүй', sub: 'Та хайж буй хуудас устгагдсан, нэр нь өөрчлөгдсөн эсвэл байхгүй байна.' },
 };
 
@@ -227,6 +232,11 @@ const ko: X = {
     after: 'YouTube/Facebook에서 라이브를 시작한 후:', step1: '1. 영상 URL을 복사합니다', step2: '2. 대시보드 → 라이브의 ✏️를 눌러 URL을 입력합니다', step3: '3. 시청자가 KBridge에서 라이브를 보고 주문할 수 있습니다',
     link: '라이브 링크', linkHint: '이 링크를 Facebook/Instagram에 공유하고 시청자 주문을 받으세요.', end: '종료', status: { all: '전체', pending: '대기 중', confirmed: '확인됨', shipping: '배송 중', delivered: '배송 완료', cancelled: '취소됨' },
   },
+  notify: {
+    newOrder: '🛍 새 주문!', body: (p, price, who) => `${p} · ${price} · ${who}`,
+    enable: '주문 알림 켜기', enableSub: '새 주문이 들어오면 휴대폰/PC로 알림을 받습니다', enabled: '알림 켜짐',
+    blocked: '브라우저에서 알림이 차단되어 있습니다. 브라우저 설정에서 허용해 주세요.', view: '보기', customer: '고객',
+  },
   notFound: { title: '페이지를 찾을 수 없습니다', sub: '찾으시는 페이지가 삭제되었거나 주소가 변경되었습니다.' },
 };
 
@@ -337,6 +347,11 @@ const en: X = {
     noProductsFirst: 'No products. Add products first.', cfStreaming: 'Streaming via Cloudflare Stream', registeredLive: 'Live registered', camLive: 'Go live with camera', obsOpt: 'Connect with OBS (optional)',
     after: 'After starting your live on YouTube/Facebook:', step1: '1. Copy the video URL', step2: '2. Dashboard → Live, tap ✏️ and paste the URL', step3: '3. Viewers can watch inside KBridge and order products',
     link: 'Live link', linkHint: 'Share this link on Facebook/Instagram and take orders from viewers.', end: 'End', status: { all: 'All', pending: 'Pending', confirmed: 'Confirmed', shipping: 'Shipping', delivered: 'Delivered', cancelled: 'Cancelled' },
+  },
+  notify: {
+    newOrder: '🛍 New order!', body: (p, price, who) => `${p} · ${price} · ${who}`,
+    enable: 'Turn on order alerts', enableSub: 'Get a notification on your phone/computer when a new order comes in', enabled: 'Alerts on',
+    blocked: 'Notifications are blocked in your browser. Allow them in browser settings.', view: 'View', customer: 'Customer',
   },
   notFound: { title: 'Page not found', sub: "The page you're looking for was removed, renamed or doesn't exist." },
 };

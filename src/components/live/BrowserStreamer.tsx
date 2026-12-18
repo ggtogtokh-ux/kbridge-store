@@ -29,6 +29,27 @@ function videoConstraints(facing: Facing): MediaTrackConstraints {
   return { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } };
 }
 
+/** Short "cha-ching" so the seller notices a purchase while talking on camera. */
+export function beep() {
+  try {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new AC();
+    [880, 1320].forEach((f, i) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.frequency.value = f;
+      o.connect(g); g.connect(ctx.destination);
+      const t = ctx.currentTime + i * 0.12;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      o.start(t); o.stop(t + 0.3);
+    });
+    setTimeout(() => ctx.close(), 800);
+    navigator.vibrate?.(120);
+  } catch { /* audio not available */ }
+}
+
 /** Full-screen, Instagram/TikTok-style broadcaster studio (WHIP → Cloudflare Stream). */
 export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, rtmpsUrl, rtmpsKey, onEnd }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -56,7 +77,8 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
   const replyRef = useRef<HTMLInputElement>(null);
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
   const { user } = useAuth();
-  const S = useT().studio;
+  const x = useT();
+  const S = x.studio;
   const hostName = user?.name ?? 'Host';
 
   /* ── camera ── */
@@ -239,6 +261,24 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
     }
   }
 
+  /* ── heartbeat: tells viewers this live is really on air ── */
+  useEffect(() => {
+    if (status !== 'live' || !sessionId || !supabase) return;
+    const sb = supabase;
+    const ping = async () => {
+      const token = (await sb.auth.getSession()).data.session?.access_token;
+      fetch('/api/live/heartbeat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ sessionId }),
+        keepalive: true,
+      }).catch(() => {});
+    };
+    ping();
+    const id = setInterval(ping, 20000);
+    return () => clearInterval(id);
+  }, [status, sessionId]);
+
   /* ── timer ── */
   useEffect(() => {
     if (status !== 'live') return;
@@ -262,6 +302,11 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
       .channel(`live-room-${sessionId}`, { config: { broadcast: { self: false } } })
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
         setMsgs((m) => [...m.slice(-60), { id: msgId.current++, user: payload.userName as string, text: payload.text as string, kind: payload.kind as string | undefined }]);
+      })
+      .on('broadcast', { event: 'activity' }, ({ payload }) => {
+        const kind = payload.kind === 'order' ? 'order' : 'cart';
+        setMsgs((m) => [...m.slice(-60), { id: msgId.current++, user: String(payload.name ?? '**'), text: '', kind: kind === 'order' ? 'buy' : 'cart' }]);
+        if (kind === 'order') beep();
       })
       .on('presence', { event: 'sync' }, () => setViewers(Object.keys(ch.presenceState()).length))
       .subscribe();
@@ -406,6 +451,10 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
               <div key={m.id} className="fade-up">
                 {m.kind === 'order' ? (
                   <p className="inline-block bg-gold/90 text-ink rounded-2xl px-3 py-1.5 text-[13px] font-medium">🛍 {S.ordered(m.user, m.text)}</p>
+                ) : m.kind === 'buy' ? (
+                  <p className="inline-block bg-gold text-ink rounded-2xl px-3 py-1.5 text-[13.5px] font-bold">🛍 {x.live.purchased(m.user)}</p>
+                ) : m.kind === 'cart' ? (
+                  <p className="inline-block bg-black/45 backdrop-blur-sm rounded-2xl px-3 py-1.5 text-[13px]">🛒 {x.live.addedCart(m.user)}</p>
                 ) : (
                   <button
                     type="button"

@@ -9,6 +9,7 @@ import {
   X, Check, Upload, Edit2,
 } from 'lucide-react';
 import BrowserStreamer from '@/components/live/BrowserStreamer';
+import { EnableOrderAlerts } from '@/components/layout/OrderNotifier';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/auth';
 import { fmtPrice } from '@/lib/catalog';
@@ -83,6 +84,12 @@ export default function DashboardPage() {
   useEffect(() => { fetchSessions(); }, [modal]);
   useEffect(() => { if (!loading && user) loadStoreData(); }, [user, loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // open a tab from the URL (e.g. order notification → /dashboard?tab=orders)
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('tab') as Tab | null;
+    if (q && ['overview', 'stores', 'products', 'live', 'orders'].includes(q)) setTab(q); // eslint-disable-line react-hooks/set-state-in-effect
+  }, []);
+
   // Realtime: auto-refresh orders on new insert
   useEffect(() => {
     if (!supabase || !user) return;
@@ -151,6 +158,7 @@ export default function DashboardPage() {
       <div className="container-lux pt-10 pb-24">
 
         {/* Header */}
+        <div className="mb-4"><EnableOrderAlerts /></div>
         <div className="flex flex-wrap items-end justify-between gap-4 mb-10 border-b border-line pb-8">
           <div>
             <p className="eyebrow mb-2">{isAdmin ? 'Admin · KBridge.Store' : t.sellerLabel}</p>

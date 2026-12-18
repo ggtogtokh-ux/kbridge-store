@@ -5,6 +5,7 @@ import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import CartDrawer from '@/components/layout/CartDrawer';
 import BottomNav from '@/components/layout/BottomNav';
+import OrderNotifier from '@/components/layout/OrderNotifier';
 import { CartProvider } from '@/lib/cart';
 import { LangProvider } from '@/lib/i18n';
 import { AuthProvider } from '@/lib/auth';
@@ -48,6 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Footer />
               <CartDrawer />
               <BottomNav />
+              <OrderNotifier />
             </CartProvider>
           </AuthProvider>
         </LangProvider>
