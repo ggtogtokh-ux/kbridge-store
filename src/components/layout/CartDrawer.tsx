@@ -42,7 +42,9 @@ export default function CartDrawer() {
     for (const line of lines) {
       const result = await createOrder({
         buyer_id: user?.id ?? null,
+        buyer_email: user?.email ?? null,
         product_id: isUuid(line.productId) ? line.productId : null,
+        product_name: line.name,
         store_id: null,
         live_id: line.liveId ?? null,
         quantity: line.qty,
@@ -53,7 +55,7 @@ export default function CartDrawer() {
         phone: form.phone || null,
         address: form.address || null,
       });
-      if (!result) { setErr('Захиалга илгээхэд алдаа гарлаа. Дахин оролдоно уу.'); setSubmitting(false); return; }
+      if (!result) { setErr(c.orderError); setSubmitting(false); return; }
     }
     setSubmitting(false);
     setStep('done');
@@ -76,7 +78,7 @@ export default function CartDrawer() {
               </button>
             )}
             <span className="eyebrow text-ink">
-              {step === 'done' ? 'Захиалга баталгаажлаа' : step === 'form' ? 'Захиалгын мэдээлэл' : c.title}
+              {step === 'done' ? c.orderConfirmed : step === 'form' ? c.formTitle : c.title}
             </span>
           </div>
           <button onClick={() => setOpen(false)} aria-label={c.close} className="p-2 -mr-2">
@@ -90,9 +92,9 @@ export default function CartDrawer() {
             <div className="w-16 h-16 rounded-full bg-emerald-50 flex items-center justify-center">
               <Check size={32} className="text-emerald-500" />
             </div>
-            <p className="display text-2xl">Захиалга илгээгдлээ</p>
-            <p className="text-sm text-stone">Таны захиалгыг хүлээн авлаа. Удахгүй холбогдох болно.</p>
-            <button onClick={() => setOpen(false)} className="btn btn-ink mt-4 px-8">Хаах</button>
+            <p className="display text-2xl">{c.orderSent}</p>
+            <p className="text-sm text-stone">{c.orderSentSub}</p>
+            <button onClick={() => setOpen(false)} className="btn btn-ink mt-4 px-8">{c.close}</button>
           </div>
         )}
 
@@ -113,16 +115,16 @@ export default function CartDrawer() {
             </div>
             <div className="space-y-3">
               <div>
-                <label className="text-[10px] tracking-[0.2em] uppercase block mb-1.5">Нэр *</label>
-                <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Овог Нэр" className={inputCls} />
+                <label className="text-[10px] tracking-[0.2em] uppercase block mb-1.5">{c.formName} *</label>
+                <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder={c.namePlaceholder} className={inputCls} />
               </div>
               <div>
-                <label className="text-[10px] tracking-[0.2em] uppercase block mb-1.5">Утасны дугаар *</label>
-                <input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="99001234" className={inputCls} />
+                <label className="text-[10px] tracking-[0.2em] uppercase block mb-1.5">{c.formPhone} *</label>
+                <input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder={c.phonePlaceholder} className={inputCls} />
               </div>
               <div>
-                <label className="text-[10px] tracking-[0.2em] uppercase block mb-1.5">Хүргэлтийн хаяг</label>
-                <input value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} placeholder="Дүүрэг, хороо, байр..." className={inputCls} />
+                <label className="text-[10px] tracking-[0.2em] uppercase block mb-1.5">{c.formAddress}</label>
+                <input value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} placeholder={c.addressPlaceholder} className={inputCls} />
               </div>
             </div>
             {err && <p className="text-xs text-live">{err}</p>}
@@ -174,13 +176,7 @@ export default function CartDrawer() {
             </div>
             <p className="text-xs text-stone">{c.shippingNote}</p>
             {step === 'cart' && (
-              user ? (
-                <button onClick={() => setStep('form')} className="btn btn-ink w-full">{c.checkout}</button>
-              ) : (
-                <Link href="/login" onClick={() => setOpen(false)} className="btn btn-ink w-full text-center">
-                  Нэвтрэн орж захиалга өгөх
-                </Link>
-              )
+              <button onClick={() => setStep('form')} className="btn btn-ink w-full">{c.checkout}</button>
             )}
             {step === 'form' && (
               <button
@@ -190,7 +186,7 @@ export default function CartDrawer() {
               >
                 {submitting
                   ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" />
-                  : 'Захиалга баталгаажуулах'
+                  : c.confirmOrder
                 }
               </button>
             )}

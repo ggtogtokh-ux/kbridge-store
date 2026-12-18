@@ -6,35 +6,22 @@ import ProductCard from '@/components/ui/ProductCard';
 import { useI18n } from '@/lib/i18n';
 import { supabase } from '@/lib/auth';
 import type { DbProduct } from '@/lib/db';
+import { fetchAllProducts } from '@/lib/db';
+import { dbToProduct } from '@/lib/productUtils';
 import type { CSSProperties } from 'react';
-
-function dbToProduct(p: DbProduct): Product {
-  return {
-    id: p.id,
-    name: p.name,
-    brand: p.name_ko ?? p.name,
-    price: p.price,
-    orig: p.original_price ?? undefined,
-    img: p.img_url ?? 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=600',
-    gallery: p.gallery_urls?.length ? p.gallery_urls : p.img_url ? [p.img_url] : [],
-    cat: 'clothing',
-    addedAt: p.created_at.slice(0, 10),
-    stock: p.stock,
-    desc: { mn: p.description ?? '', ko: p.description ?? '', en: p.description ?? '' },
-    freeShipping: p.free_shipping,
-    storeId: p.store_id,
-  };
-}
+import { SlidersHorizontal, X } from 'lucide-react';
 
 type Sort = 'new' | 'price-asc' | 'price-desc';
 
 export default function ShopPage() {
   const [cat, setCat] = useState<Category | 'all'>('all');
   const [brand, setBrand] = useState<string | null>(null);
+  const [storeId, setStoreId] = useState<string | null>(null);
   const [onlyLive, setOnlyLive] = useState(false);
   const [sort, setSort] = useState<Sort>('new');
   const [q, setQ] = useState('');
   const [dbProducts, setDbProducts] = useState<Product[] | null>(null);
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const { d, pick, lang } = useI18n();
   const t = d.shop;
   const isKo = lang === 'ko';
@@ -46,12 +33,16 @@ export default function ShopPage() {
     if (c && categories.some((x) => x.key === c)) setCat(c as Category);
     const b = sp.get('brand');
     if (b) setBrand(b);
+    const sid = sp.get('storeId');
+    if (sid) setStoreId(sid);
+    const qParam = sp.get('q');
+    if (qParam) setQ(qParam);
   }, []);
 
   useEffect(() => {
     if (!supabase) { setDbProducts([]); return; }
-    supabase.from('products').select('*').order('created_at', { ascending: false }).then(({ data }) => {
-      setDbProducts(data ? (data as DbProduct[]).map(dbToProduct) : []);
+    fetchAllProducts().then(data => {
+      setDbProducts(data.map(p => dbToProduct(p, p.store_name ? { brand: p.store_name } : undefined)));
     });
   }, []);
 
@@ -67,6 +58,7 @@ export default function ShopPage() {
     let r = products.filter((p) =>
       (cat === 'all' || p.cat === cat) &&
       (!brand || p.brand === brand) &&
+      (!storeId || p.storeId === storeId) &&
       (!onlyLive || liveFor(p.id)) &&
       (!q || `${p.name} ${p.brand}`.toLowerCase().includes(q.toLowerCase())),
     );
@@ -74,7 +66,7 @@ export default function ShopPage() {
       sort === 'price-asc' ? a.price - b.price : sort === 'price-desc' ? b.price - a.price : b.addedAt.localeCompare(a.addedAt),
     );
     return r;
-  }, [products, cat, brand, onlyLive, sort, q]);
+  }, [products, cat, brand, storeId, onlyLive, sort, q]);
 
   return (
     <div className="container-lux pt-14 md:pt-20 pb-32">
@@ -82,6 +74,7 @@ export default function ShopPage() {
         <div>
           <span className="eyebrow">{t.eyebrow}</span>
           <h1 className="display text-[56px] md:text-[88px] mt-3">{brand ?? t.title}</h1>
+          {storeId && <p className="eyebrow text-stone mt-2">Дэлгүүрийн бараанууд</p>}
         </div>
         <label className="flex items-center border-b border-ink/30 focus-within:border-ink w-full md:w-72 transition-colors">
           <input
@@ -129,13 +122,55 @@ export default function ShopPage() {
               <option value="price-desc">{t.sortDesc}</option>
             </select>
           </div>
+          {/* mobile filter toggle */}
+          <button
+            className="md:hidden flex items-center gap-1.5 text-stone shrink-0"
+            style={filterStyle}
+            onClick={() => setMobileFilterOpen(true)}
+          >
+            <SlidersHorizontal size={15} />
+            {sort !== 'new' || onlyLive ? <span className="w-1.5 h-1.5 rounded-full bg-ink" /> : null}
+          </button>
         </div>
       </div>
 
+      {/* mobile filter sheet */}
+      {mobileFilterOpen && (
+        <div className="fixed inset-0 z-50 md:hidden" role="dialog">
+          <div className="absolute inset-0 bg-ink/30" onClick={() => setMobileFilterOpen(false)} />
+          <div className="absolute bottom-0 left-0 right-0 bg-ivory p-6 space-y-6 rounded-t-sm">
+            <div className="flex items-center justify-between mb-2">
+              <span className="eyebrow">Шүүлтүүр</span>
+              <button onClick={() => setMobileFilterOpen(false)}><X size={18} strokeWidth={1.25} /></button>
+            </div>
+            <div>
+              <p className="text-xs text-stone mb-3" style={filterStyle}>Эрэмбэлэх</p>
+              <div className="space-y-2">
+                {(['new', 'price-asc', 'price-desc'] as Sort[]).map(s => (
+                  <button key={s} onClick={() => setSort(s)} className={`w-full text-left py-2.5 px-3 text-sm border transition-colors ${sort === s ? 'border-ink bg-ink text-ivory' : 'border-line'}`}>
+                    {s === 'new' ? t.sortNew : s === 'price-asc' ? t.sortAsc : t.sortDesc}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <button
+                onClick={() => setOnlyLive(!onlyLive)}
+                className={`w-full flex items-center justify-between py-3 px-3 border transition-colors ${onlyLive ? 'border-live bg-live/5 text-live' : 'border-line'}`}
+              >
+                <span className="text-sm">{t.onlyLive}</span>
+                <span className={`w-2 h-2 rounded-full ${onlyLive ? 'bg-live' : 'bg-mute'}`} />
+              </button>
+            </div>
+            <button onClick={() => setMobileFilterOpen(false)} className="btn btn-ink w-full h-11 text-xs">Хаах</button>
+          </div>
+        </div>
+      )}
+
       <div className="flex items-center justify-between mb-8 text-xs text-stone">
         <span className="tabular-nums">{list ? t.count(list.length) : '...'}</span>
-        {(brand || onlyLive || q) && (
-          <button className="underline underline-offset-4" onClick={() => { setBrand(null); setOnlyLive(false); setQ(''); }}>
+        {(brand || storeId || onlyLive || q) && (
+          <button className="underline underline-offset-4" onClick={() => { setBrand(null); setStoreId(null); setOnlyLive(false); setQ(''); }}>
             {t.clear}
           </button>
         )}

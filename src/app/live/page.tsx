@@ -22,7 +22,8 @@ function cfThumbnail(cfInputId: string): string {
 function mapRow(row: Record<string, unknown>): LiveSession {
   const streamUrl = (row.stream_url as string) ?? undefined;
   const cfInputId = row.cf_input_id as string | undefined;
-  const img = cfInputId
+  // WebRTC (browser) broadcasts have no Cloudflare thumbnail
+  const img = cfInputId && !/\/webRTC\/play/i.test(streamUrl ?? '')
     ? cfThumbnail(cfInputId)
     : (streamUrl && ytThumbnail(streamUrl)) ?? DEFAULT_IMG;
   return {

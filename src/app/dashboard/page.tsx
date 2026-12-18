@@ -92,8 +92,10 @@ export default function DashboardPage() {
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function endSession(id: string) {
-    if (!supabase) return;
-    await supabase.from('live_sessions').update({ status: 'replay', ended_at: new Date().toISOString() }).eq('id', id);
+    const res = await fetch('/api/live/end', { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ sessionId: id }) });
+    if (!res.ok && supabase) {
+      await supabase.from('live_sessions').update({ status: 'replay', ended_at: new Date().toISOString() }).eq('id', id);
+    }
     fetchSessions();
   }
 
@@ -750,6 +752,14 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
   );
 }
 
+/** JSON headers + the logged-in user's Supabase token (required by /api/live/*). */
+async function authHeaders(): Promise<Record<string, string>> {
+  const h: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = supabase ? (await supabase.auth.getSession()).data.session?.access_token : undefined;
+  if (token) h.Authorization = `Bearer ${token}`;
+  return h;
+}
+
 /* ── Live modal ── */
 function LiveModal({ onClose, products, onStart }: { onClose: () => void; products: DbProduct[]; onStart: () => void }) {
   const { d } = useI18n();
@@ -804,7 +814,7 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
       try {
         const res = await fetch('/api/live/create', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: await authHeaders(),
           body: JSON.stringify({ title, titleKo, productIds: selectedProductIds }),
         });
         if (!res.ok) { const { error: e } = await res.json(); throw new Error(e ?? 'Алдаа'); }
@@ -814,10 +824,11 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
         setWhipUrl(data.whipUrl);
         setRtmpsUrl(data.rtmpsUrl ?? '');
         setRtmpsKey(data.rtmpsKey ?? '');
+        // Simulcast only works for OBS/RTMPS broadcasts (Cloudflare limitation)
         for (const entry of simEntries) {
           await fetch('/api/live/simulcast', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: await authHeaders(),
             body: JSON.stringify({ cfInputId: data.cfInputId, platform: entry.platform, rtmpUrl: entry.rtmpUrl, streamKey: entry.streamKey }),
           });
         }
@@ -844,8 +855,8 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
     if (source === 'browser' && liveId) {
       await fetch('/api/live/end', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: liveId, cfInputId }),
+        headers: await authHeaders(),
+        body: JSON.stringify({ sessionId: liveId }),
       });
     } else if (liveId && supabase) {
       await supabase.from('live_sessions').update({ status: 'replay', ended_at: new Date().toISOString() }).eq('id', liveId);
@@ -923,6 +934,7 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
                 </div>
               )}
               <p className="text-[11px] text-mute mt-1.5">YouTube/Facebook/TikTok-ийн Stream key-г тухайн платформын Live Studio-с авна.</p>
+              <p className="text-[11px] text-live/80 mt-1">⚠ Нэгэн зэрэг дамжуулалт зөвхөн OBS (RTMPS)-ээр лайв хийхэд ажиллана. Вэб камераас (WebRTC) хийх үед YouTube/FB руу дамжихгүй — Cloudflare-ийн хязгаарлалт.</p>
             </div>
           )}
 

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { lives, getLive, getProduct, type Product, type LiveSession } from '@/lib/catalog';
 import { fetchProductsByIds, type DbProduct } from '@/lib/db';
+import { dbToProduct } from '@/lib/productUtils';
 import LiveRoom from '@/components/live/LiveRoom';
 import { supabase } from '@/lib/auth';
 
@@ -17,24 +18,6 @@ const PLACEHOLDER = (id: string): LiveSession => ({
   productIds: [],
   streamUrl: undefined,
 });
-
-function dbToProduct(p: DbProduct): Product {
-  return {
-    id: p.id,
-    name: p.name,
-    brand: p.name_ko ?? p.name,
-    price: p.price,
-    orig: p.original_price ?? undefined,
-    img: p.img_url ?? 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=600',
-    gallery: p.gallery_urls?.length ? p.gallery_urls : p.img_url ? [p.img_url] : [],
-    cat: 'clothing',
-    addedAt: p.created_at.slice(0, 10),
-    stock: p.stock,
-    desc: { mn: p.description ?? '', ko: p.description ?? '', en: p.description ?? '' },
-    freeShipping: p.free_shipping,
-    storeId: p.store_id,
-  };
-}
 
 export default function LiveClient({ id }: { id: string }) {
   const [live, setLive] = useState<LiveSession | null>(null);
@@ -59,7 +42,7 @@ export default function LiveClient({ id }: { id: string }) {
         title: { mn: data.title ?? 'Лайв', ko: data.title_ko ?? data.title ?? '라이브', en: data.title ?? 'Live' },
         host: data.host_name ?? 'KBridge',
         hostAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=120',
-        viewers: data.viewer_count ?? 0,
+        viewers: (data.viewer_count ?? 0) + 1,
         img: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200',
         status: (data.status as LiveSession['status']) ?? 'live',
         productIds: data.product_ids ?? [],
@@ -67,13 +50,27 @@ export default function LiveClient({ id }: { id: string }) {
       };
       setLive(session);
 
+      if (data.status === 'live') {
+        const newCount = (data.viewer_count ?? 0) + 1;
+        supabase!.from('live_sessions').update({ viewer_count: newCount }).eq('id', id);
+      }
+
       const ids: string[] = data.product_ids ?? [];
       const catalogItems = ids.map(getProduct).filter((p): p is Product => Boolean(p));
       const catalogIds = new Set(catalogItems.map(p => p.id));
       const dbIds = ids.filter(i => !catalogIds.has(i));
       const dbProds = await fetchProductsByIds(dbIds);
-      setItems([...catalogItems, ...dbProds.map(dbToProduct)]);
+      setItems([...catalogItems, ...dbProds.map(p => dbToProduct(p))]);
     });
+
+    return () => {
+      if (!supabase) return;
+      supabase.from('live_sessions').select('viewer_count, status').eq('id', id).single().then(({ data }) => {
+        if (data?.status === 'live') {
+          supabase!.from('live_sessions').update({ viewer_count: Math.max(0, (data.viewer_count ?? 1) - 1) }).eq('id', id);
+        }
+      });
+    };
   }, [id]);
 
   if (!live) {

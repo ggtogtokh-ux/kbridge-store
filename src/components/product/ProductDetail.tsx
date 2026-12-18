@@ -1,13 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Minus, Plus, ArrowRight } from 'lucide-react';
+import { Minus, Plus, ArrowRight, Share2, Check } from 'lucide-react';
 import { useCart } from '@/lib/cart';
 import { fmtPrice, fmtViewers, liveFor, products, type Product } from '@/lib/catalog';
 import ProductCard from '@/components/ui/ProductCard';
 import LiveBadge from '@/components/ui/LiveBadge';
 import { useI18n } from '@/lib/i18n';
+import { supabase } from '@/lib/auth';
+import type { DbProduct } from '@/lib/db';
+import { dbToProduct } from '@/lib/productUtils';
 
 export default function ProductDetail({ product: p }: { product: Product }) {
   const { add } = useCart();
@@ -18,12 +21,32 @@ export default function ProductDetail({ product: p }: { product: Product }) {
   const [size, setSize] = useState<string | undefined>(p.sizes?.[0]);
   const [qty, setQty] = useState(1);
   const [openRow, setOpenRow] = useState(0);
+  const [dbRelated, setDbRelated] = useState<Product[]>([]);
+  const [copied, setCopied] = useState(false);
+
+  function handleShare() {
+    const url = typeof window !== 'undefined' ? window.location.href : '';
+    if (navigator.share) {
+      navigator.share({ title: p.name, text: p.name, url });
+    } else {
+      navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  }
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.from('products').select('*').eq('category', p.cat).neq('id', p.id).limit(4)
+      .then(({ data }) => { if (data) setDbRelated((data as DbProduct[]).map(p => dbToProduct(p))); });
+  }, [p.id, p.cat]);
 
   const live = liveFor(p.id);
   const livePrice = live?.livePrices?.[p.id];
   const price = livePrice ?? p.price;
   const was = livePrice ? p.price : p.orig;
-  const related = products.filter((x) => x.cat === p.cat && x.id !== p.id).slice(0, 4);
+  const catalogRelated = products.filter((x) => x.cat === p.cat && x.id !== p.id);
+  const related = [...dbRelated, ...catalogRelated.filter(x => !dbRelated.find(d => d.id === x.id))].slice(0, 4);
 
   const addToCart = () =>
     add({ productId: p.id, name: p.name, brand: p.brand, img: p.img, price, size, liveId: livePrice ? live?.id : undefined }, qty);
@@ -104,6 +127,9 @@ export default function ProductDetail({ product: p }: { product: Product }) {
               <button className="px-3 h-full" aria-label={d.cart.plus} onClick={() => setQty(Math.min(p.stock, qty + 1))}><Plus size={13} /></button>
             </div>
             <button onClick={addToCart} className="btn btn-ink flex-1">{t.add}</button>
+            <button onClick={handleShare} className="w-12 h-12 border border-line flex items-center justify-center hover:border-ink transition-colors shrink-0" aria-label="Хуваалцах">
+              {copied ? <Check size={15} className="text-emerald-600" /> : <Share2 size={15} strokeWidth={1.25} />}
+            </button>
           </div>
           <p className="text-xs text-stone mt-3">{p.stock <= 8 ? t.lowStock(p.stock) : t.inStock}</p>
 

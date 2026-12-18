@@ -1,72 +1,89 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { adminClient, cfConfig, cfErrorMessage, requireSeller } from '@/lib/liveServer';
 
 export async function POST(req: Request) {
-  const { title, titleKo, productIds } = await req.json();
+  let body: { title?: string; titleKo?: string; productIds?: string[] };
+  try { body = await req.json(); } catch { return NextResponse.json({ error: 'Буруу хүсэлт' }, { status: 400 }); }
+  const title = body.title?.trim();
+  if (!title) return NextResponse.json({ error: 'Гарчиг оруулна уу' }, { status: 400 });
 
-  const CF_ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const CF_TOKEN = process.env.CLOUDFLARE_API_TOKEN;
+  const cf = cfConfig();
+  if (!cf) return NextResponse.json({ error: 'Cloudflare тохиргоо (CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN) байхгүй байна' }, { status: 500 });
 
-  if (!CF_ACCOUNT || !CF_TOKEN) {
-    return NextResponse.json({ error: 'Cloudflare тохиргоо байхгүй байна' }, { status: 500 });
-  }
+  const db = adminClient();
+  if (!db) return NextResponse.json({ error: 'Supabase тохиргоо (SUPABASE_SERVICE_ROLE_KEY) байхгүй байна' }, { status: 500 });
 
-  // Create Cloudflare Stream live input
-  const cfRes = await fetch(
-    `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/stream/live_inputs`,
-    {
+  const seller = await requireSeller(req, db);
+  if ('error' in seller) return NextResponse.json({ error: seller.error }, { status: seller.status });
+
+  // 1. Create Cloudflare Stream live input
+  let result: {
+    uid: string;
+    webRTC?: { url: string };
+    webRTCPlayback?: { url: string };
+    rtmps?: { url: string; streamKey: string };
+  };
+  try {
+    const cfRes = await fetch(cf.base, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${CF_TOKEN}`,
-        'Content-Type': 'application/json',
-      },
+      headers: cf.headers,
       body: JSON.stringify({
         meta: { name: title },
         recording: { mode: 'automatic', requireSignedURLs: false },
         deleteRecordingAfterDays: 30,
       }),
+    });
+    const text = await cfRes.text();
+    if (!cfRes.ok) {
+      console.error('[live/create] Cloudflare error:', text);
+      return NextResponse.json({ error: `Cloudflare лайв үүсгэхэд алдаа гарлаа (${cfRes.status}: ${cfErrorMessage(text)})` }, { status: 502 });
     }
-  );
-
-  if (!cfRes.ok) {
-    const err = await cfRes.text();
-    console.error('[live/create] Cloudflare error:', err);
-    return NextResponse.json({ error: 'Cloudflare лайв үүсгэхэд алдаа гарлаа' }, { status: 500 });
+    result = JSON.parse(text).result;
+  } catch (e) {
+    console.error('[live/create] Cloudflare fetch failed:', e);
+    return NextResponse.json({ error: 'Cloudflare-тай холбогдож чадсангүй' }, { status: 502 });
   }
 
-  const { result } = await cfRes.json();
+  if (!result?.webRTC?.url || !result?.webRTCPlayback?.url) {
+    return NextResponse.json({ error: 'Cloudflare WebRTC (WHIP/WHEP) хаяг ирсэнгүй. Stream дээр WebRTC идэвхтэй эсэхийг шалгана уу' }, { status: 502 });
+  }
 
-  // Save to Supabase using service role (bypass RLS)
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
+  // Browser (WHIP) broadcasts can ONLY be watched over WebRTC (WHEP) — Cloudflare does not
+  // produce HLS for WebRTC inputs. So the viewer URL is the WHEP playback URL.
+  const row: Record<string, unknown> = {
+    title,
+    title_ko: body.titleKo?.trim() || null,
+    status: 'live',
+    stream_url: result.webRTCPlayback.url,
+    cf_input_id: result.uid,
+    product_ids: Array.isArray(body.productIds) ? body.productIds : [],
+    store_id: seller.storeId,
+  };
 
-  const { data, error } = await supabase
-    .from('live_sessions')
-    .insert({
-      title,
-      title_ko: titleKo || null,
-      status: 'live',
-      stream_url: result.playback.hls,
-      cf_input_id: result.uid,
-      product_ids: productIds ?? [],
-    })
-    .select('id')
-    .single();
+  // 2. Save session. If an older DB is missing optional columns, retry without them.
+  let { data, error } = await db.from('live_sessions').insert(row).select('id').single();
+  for (let i = 0; error && i < 3; i++) {
+    const missing = error.message.match(/'([a-z_]+)' column/)?.[1];
+    if (!missing || !(missing in row) || missing === 'title' || missing === 'stream_url') break;
+    console.warn(`[live/create] column ${missing} missing — run supabase_live_fix.sql`);
+    delete row[missing];
+    ({ data, error } = await db.from('live_sessions').insert(row).select('id').single());
+  }
 
-  if (error) {
+  if (error || !data) {
     console.error('[live/create] Supabase error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    // Don't leave an orphan Cloudflare input behind
+    await fetch(`${cf.base}/${result.uid}`, { method: 'DELETE', headers: cf.headers }).catch(() => {});
+    return NextResponse.json({ error: `Лайв хадгалахад алдаа: ${error?.message ?? 'тодорхойгүй'}` }, { status: 500 });
   }
 
   return NextResponse.json({
     sessionId: data.id,
-    // WHIP endpoint — stream key embedded in URL, no extra auth needed
+    cfInputId: result.uid,
     whipUrl: result.webRTC.url,
-    playbackUrl: result.playback.hls,
-    // For OBS fallback
-    rtmpsUrl: result.rtmps.url,
-    rtmpsKey: result.rtmps.streamKey,
+    playbackUrl: result.webRTCPlayback.url,
+    // OBS fallback (RTMPS) — note: RTMPS input is played over HLS, not WHEP
+    rtmpsUrl: result.rtmps?.url ?? '',
+    rtmpsKey: result.rtmps?.streamKey ?? '',
   });
 }

@@ -1,22 +1,38 @@
 'use client';
 
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import Logo from '@/components/ui/Logo';
 
-export default function LoginPage() {
+function LoginContent() {
   const { user, loading, signInWithGoogle } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const from = searchParams.get('from') ?? '/account';
+  const [emailSent, setEmailSent] = useState(false);
+  const [email, setEmail] = useState('');
+  const [sending, setSending] = useState(false);
 
   useEffect(() => {
-    if (!loading && user) router.replace('/account');
-  }, [user, loading, router]);
+    if (!loading && user) router.replace(from);
+  }, [user, loading, router, from]);
+
+  async function handleMagicLink(e: React.FormEvent) {
+    e.preventDefault();
+    if (!email) return;
+    setSending(true);
+    const { supabase } = await import('@/lib/auth');
+    if (supabase) {
+      await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${window.location.origin}${from}` } });
+    }
+    setSending(false);
+    setEmailSent(true);
+  }
 
   return (
     <main className="min-h-screen flex items-center justify-center bg-ivory pt-[var(--nav-h)]">
       <div className="w-full max-w-sm px-6">
-        {/* Logo */}
         <div className="flex justify-center mb-14 text-ink">
           <Logo size={32} />
         </div>
@@ -26,10 +42,9 @@ export default function LoginPage() {
           Лайв үнэ, захиалгын түүх болон дуртай бараануудаа хадгалах
         </p>
 
-        {/* Google */}
         <button
           onClick={signInWithGoogle}
-          className="w-full flex items-center justify-center gap-3 border border-line hover:border-ink transition-colors h-13 px-6 text-sm font-medium"
+          className="w-full flex items-center justify-center gap-3 border border-line hover:border-ink transition-colors px-6 text-sm font-medium"
           style={{ height: 52 }}
         >
           <svg width="18" height="18" viewBox="0 0 48 48">
@@ -46,29 +61,45 @@ export default function LoginPage() {
           <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-ivory px-3 text-xs text-stone">эсвэл</span>
         </div>
 
-        {/* Email (UI only — wired to Supabase Magic Link later) */}
-        <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
-          <div>
-            <label className="eyebrow block mb-2">И-мэйл</label>
-            <input
-              type="email"
-              placeholder="ta@example.com"
-              className="w-full border border-line focus:border-ink outline-none px-4 h-12 text-sm bg-transparent transition-colors"
-            />
+        {emailSent ? (
+          <div className="border border-line p-6 text-center space-y-2">
+            <p className="text-sm font-medium">Имэйл илгээлээ</p>
+            <p className="text-xs text-stone">{email} хаяг руу холбоос илгээлээ. Шалгаж нэвтрэнэ үү.</p>
           </div>
-          <button type="submit" className="btn btn-ink w-full">
-            Magic Link илгээх
-          </button>
-        </form>
+        ) : (
+          <form className="space-y-4" onSubmit={handleMagicLink}>
+            <div>
+              <label className="eyebrow block mb-2">И-мэйл</label>
+              <input
+                type="email"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                placeholder="ta@example.com"
+                className="w-full border border-line focus:border-ink outline-none px-4 h-12 text-sm bg-transparent transition-colors"
+              />
+            </div>
+            <button type="submit" disabled={sending || !email} className="btn btn-ink w-full disabled:opacity-50">
+              {sending ? 'Илгээж байна...' : 'Magic Link илгээх'}
+            </button>
+          </form>
+        )}
 
         <p className="text-xs text-stone text-center mt-10 leading-relaxed">
           Нэвтрэснээр{' '}
-          <a href="#" className="underline underline-offset-4">Үйлчилгээний нөхцөл</a>
+          <a href="/terms" className="underline underline-offset-4 hover:text-ink">Үйлчилгээний нөхцөл</a>
           {' '}болон{' '}
-          <a href="#" className="underline underline-offset-4">Нууцлалын бодлого</a>
+          <a href="/privacy" className="underline underline-offset-4 hover:text-ink">Нууцлалын бодлого</a>
           -г зөвшөөрч байна.
         </p>
       </div>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginContent />
+    </Suspense>
   );
 }

@@ -21,86 +21,118 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
   const [error, setError] = useState('');
   const [camReady, setCamReady] = useState(false);
 
+  const resourceRef = useRef<string | null>(null);
+
   useEffect(() => {
     initCamera();
     return () => cleanup();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function initCamera() {
+    setError('');
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setError('Камер ашиглахын тулд сайтыг HTTPS (эсвэл localhost)-оор нээнэ үү.');
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError('Энэ браузер камераас лайв хийхийг дэмжихгүй байна. Chrome, Edge эсвэл Safari-н сүүлийн хувилбарыг ашиглана уу.');
+      return;
+    }
+    if (streamRef.current) { setCamReady(true); return; }
     try {
       const s = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+        video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 }, facingMode: 'user' },
         audio: { echoCancellation: true, noiseSuppression: true },
       });
       streamRef.current = s;
       if (videoRef.current) videoRef.current.srcObject = s;
       setCamReady(true);
-    } catch {
-      setError('Камер/микрофонд нэвтрэх боломжгүй байна. Браузерт зөвшөөрөл олгоно уу.');
+    } catch (e) {
+      const name = e instanceof DOMException ? e.name : '';
+      setError(
+        name === 'NotAllowedError' ? 'Камер/микрофоны зөвшөөрөл олгогдоогүй байна. Хаягийн мөрний 🔒 дүрс дээр дарж зөвшөөрөөд дахин оролдоно уу.'
+        : name === 'NotFoundError' ? 'Камер эсвэл микрофон олдсонгүй.'
+        : name === 'NotReadableError' ? 'Камерыг өөр програм (Zoom, OBS, өөр таб) ашиглаж байна. Хаагаад дахин оролдоно уу.'
+        : 'Камер/микрофонд нэвтрэх боломжгүй байна. Браузерт зөвшөөрөл олгоно уу.'
+      );
     }
   }
 
-  function cleanup() {
+  function closePeer() {
     pcRef.current?.close();
+    pcRef.current = null;
+    // Tell Cloudflare to end the WHIP session (frees the input immediately)
+    const resource = resourceRef.current;
+    resourceRef.current = null;
+    if (resource) fetch(resource, { method: 'DELETE', keepalive: true }).catch(() => {});
+  }
+
+  function cleanup() {
+    closePeer();
     streamRef.current?.getTracks().forEach(t => t.stop());
+    streamRef.current = null;
   }
 
   async function startStreaming() {
-    if (!streamRef.current) return;
+    if (!streamRef.current) { await initCamera(); if (!streamRef.current) return; }
+    closePeer();
     setStatus('connecting');
     setError('');
 
-    try {
-      const pc = new RTCPeerConnection({
-        iceServers: [
-          { urls: 'stun:stun.cloudflare.com:3478' },
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' },
-        ],
-      });
+    const pc = new RTCPeerConnection({
+      iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }],
+      bundlePolicy: 'max-bundle',
+    });
+    pcRef.current = pc;
 
+    try {
+      // WHIP is publish-only → sendonly transceivers
       streamRef.current.getTracks().forEach(track => {
-        pc.addTrack(track, streamRef.current!);
+        pc.addTransceiver(track, { direction: 'sendonly', streams: [streamRef.current!] });
       });
 
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
 
-      // Wait for ICE gathering (5s timeout)
+      // Wait for ICE gathering (max 2s — Cloudflare doesn't need every candidate)
       await new Promise<void>(resolve => {
         if (pc.iceGatheringState === 'complete') { resolve(); return; }
+        const t = setTimeout(resolve, 2000);
         pc.addEventListener('icegatheringstatechange', () => {
-          if (pc.iceGatheringState === 'complete') resolve();
+          if (pc.iceGatheringState === 'complete') { clearTimeout(t); resolve(); }
         });
-        setTimeout(resolve, 5000);
       });
 
-      const res = await fetch(whipUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/sdp' },
-        body: pc.localDescription!.sdp,
-      });
-
-      if (!res.ok) throw new Error(`WHIP ${res.status}: ${await res.text()}`);
-
-      // Parse Cloudflare TURN servers from Link header and restart ICE with them
-      const linkHeader = res.headers.get('Link') ?? '';
-      const turnServers = parseLinkIceServers(linkHeader);
-      if (turnServers.length > 0) {
-        const cfg = pc.getConfiguration();
-        pc.setConfiguration({ ...cfg, iceServers: [...(cfg.iceServers ?? []), ...turnServers] });
-        pc.restartIce();
+      let res: Response;
+      try {
+        res = await fetch(whipUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/sdp' },
+          body: pc.localDescription!.sdp,
+        });
+      } catch {
+        throw new Error('Cloudflare WHIP сервер рүү хүсэлт илгээж чадсангүй. Интернэт холболт, ad-blocker эсвэл firewall-оо шалгана уу.');
       }
+
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        if (res.status === 409) throw new Error('Энэ лайв өөр төхөөрөмж/табаас аль хэдийн дамжуулагдаж байна. Тэр табыг хаагаад дахин оролдоно уу.');
+        if (res.status === 401 || res.status === 403 || res.status === 404) throw new Error('Лайвын WHIP холбоос хүчингүй байна. Энэ цонхыг хаагаад шинэ лайв үүсгэнэ үү.');
+        throw new Error(`Cloudflare алдаа (${res.status}) ${text.slice(0, 120)}`);
+      }
+
+      const location = res.headers.get('Location');
+      if (location) resourceRef.current = new URL(location, whipUrl).toString();
 
       const answerSdp = await res.text();
       await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
 
-      // Wait for ICE + DTLS handshake (30s)
+      // Wait for ICE + DTLS handshake (20s)
       await new Promise<void>((resolve, reject) => {
         if (pc.connectionState === 'connected') { resolve(); return; }
         const timer = setTimeout(
-          () => reject(new Error('Cloudflare-тай холбогдох боломжгүй байна. Сүлжээний тохиргоог шалгаад дахин оролдоно уу.')),
-          30000
+          () => reject(new Error('Cloudflare-тай холбогдох боломжгүй байна (UDP хаалттай байж магадгүй). VPN/корпорацийн сүлжээг унтраах эсвэл өөр сүлжээ (утасны hotspot) ашиглаад дахин оролдоно уу.')),
+          20000
         );
         pc.onconnectionstatechange = () => {
           if (pc.connectionState === 'connected') {
@@ -114,42 +146,26 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
       });
 
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+        if (pc.connectionState === 'failed') {
+          closePeer();
           setStatus('error');
-          setError('Холболт тасарлаа. Дахин оролдоно уу.');
+          setError('Холболт тасарлаа. "Эхлүүлэх" дээр дарж дахин холбогдоно уу.');
           onDisconnected?.();
         }
       };
 
-      pcRef.current = pc;
       setStatus('live');
       onConnected?.();
     } catch (e) {
+      closePeer();
       const msg = e instanceof Error ? e.message : 'Тодорхойгүй алдаа';
       setError(msg);
       setStatus('error');
     }
   }
 
-  function parseLinkIceServers(link: string): RTCIceServer[] {
-    if (!link) return [];
-    const servers: RTCIceServer[] = [];
-    for (const part of link.split(/,\s*(?=<)/)) {
-      const urlMatch = part.match(/^<([^>]+)>/);
-      if (!urlMatch || !/^(stun|turn|turns):/.test(urlMatch[1])) continue;
-      const server: RTCIceServer = { urls: urlMatch[1] };
-      const user = part.match(/username="([^"]+)"/);
-      const cred = part.match(/credential="([^"]+)"/);
-      if (user) server.username = user[1];
-      if (cred) server.credential = cred[1];
-      servers.push(server);
-    }
-    return servers;
-  }
-
   function stopStreaming() {
-    pcRef.current?.close();
-    pcRef.current = null;
+    closePeer();
     setStatus('idle');
     onDisconnected?.();
   }
@@ -227,9 +243,9 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
           {audioOn ? <Mic size={15} strokeWidth={1.5} /> : <MicOff size={15} strokeWidth={1.5} />}
         </button>
 
-        {status === 'error' && (
+        {(status === 'error' || (!camReady && !!error)) && (
           <button
-            onClick={initCamera}
+            onClick={camReady ? startStreaming : initCamera}
             title="Дахин оролдох"
             className="w-9 h-9 flex items-center justify-center border border-line text-stone hover:text-ink transition-colors"
           >
@@ -250,6 +266,7 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
           <button
             onClick={startStreaming}
             disabled={!camReady || status === 'connecting'}
+            title={!camReady ? 'Камер бэлэн болоогүй байна' : undefined}
             className="flex items-center gap-1.5 h-9 px-4 bg-ink text-ivory text-[10px] tracking-[0.2em] uppercase hover:bg-ink/80 transition-colors disabled:opacity-40"
           >
             <Circle size={11} className="fill-live text-live" /> Эхлүүлэх

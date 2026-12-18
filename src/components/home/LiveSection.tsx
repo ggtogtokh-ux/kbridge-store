@@ -40,7 +40,8 @@ export default function LiveSection() {
           .map((row) => {
             const streamUrl = (row.stream_url as string) ?? undefined;
             const cfInputId = row.cf_input_id as string | undefined;
-            const img = cfInputId
+            // WebRTC (browser) broadcasts have no Cloudflare thumbnail
+            const img = cfInputId && !/\/webRTC\/play/i.test(streamUrl ?? '')
               ? `https://videodelivery.net/${cfInputId}/thumbnails/thumbnail.jpg`
               : (streamUrl && ytThumbnail(streamUrl)) ?? 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200';
             return {

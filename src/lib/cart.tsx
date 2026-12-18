@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useAuth } from '@/lib/auth';
 
 export type CartLine = {
   key: string; // productId + size
@@ -33,6 +34,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [lines, setLines] = useState<CartLine[]>([]);
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
+  const { user } = useAuth();
 
   useEffect(() => {
     try {
@@ -70,6 +72,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     total: lines.reduce((s, l) => s + l.qty * l.price, 0),
     open, setOpen, add, setQty, remove, clear,
   }), [lines, open, add, setQty, remove, clear]);
+  void user;
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

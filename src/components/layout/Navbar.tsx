@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Search, User, Menu, X, LayoutDashboard } from 'lucide-react';
 import { useCart } from '@/lib/cart';
 import { useI18n, LANGS } from '@/lib/i18n';
-import { useAuth } from '@/lib/auth';
+import { useAuth, supabase } from '@/lib/auth';
 import { lives } from '@/lib/catalog';
 import LoginModal from './LoginModal';
 import Logo from '@/components/ui/Logo';
@@ -38,11 +38,33 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [pendingOrders, setPendingOrders] = useState(0);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQ, setSearchQ] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
   const { count, setOpen: openCart } = useCart();
   const { d, lang } = useI18n();
   const { user } = useAuth();
   const pathname = usePathname();
+  const router = useRouter();
   const isKo = lang === 'ko';
+
+  useEffect(() => { if (searchOpen) searchRef.current?.focus(); }, [searchOpen]);
+  useEffect(() => { setSearchOpen(false); setSearchQ(''); }, [pathname]);
+
+  function handleSearch(e: React.FormEvent) {
+    e.preventDefault();
+    if (!searchQ.trim()) return;
+    setSearchOpen(false);
+    router.push(`/shop?q=${encodeURIComponent(searchQ.trim())}`);
+    setSearchQ('');
+  }
+
+  useEffect(() => {
+    if (!user || (user.role !== 'admin' && user.role !== 'seller') || !supabase) return;
+    supabase.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'pending')
+      .then(({ count: c }) => { if (c) setPendingOrders(c); });
+  }, [user]);
 
   const navLinks = [
     { label: d.nav.live, href: '/live', live: true },
@@ -106,17 +128,26 @@ export default function Navbar() {
           {/* right: actions */}
           <div className="flex items-center justify-self-end gap-1 md:gap-3">
             <LangSwitch className="hidden md:flex mr-2" />
-            <Link href="/shop" aria-label={d.nav.search} className="hidden md:flex p-2 text-stone hover:text-ink transition-colors">
-              <Search size={18} strokeWidth={1.25} />
-            </Link>
+            <button
+              aria-label={d.nav.search}
+              onClick={() => setSearchOpen(s => !s)}
+              className="hidden md:flex p-2 text-stone hover:text-ink transition-colors"
+            >
+              {searchOpen ? <X size={18} strokeWidth={1.25} /> : <Search size={18} strokeWidth={1.25} />}
+            </button>
             {user && (user.role === 'admin' || user.role === 'seller') && (
               <Link
                 href="/dashboard"
-                className="hidden md:flex items-center gap-1.5 h-8 px-3 border border-ink text-ink hover:bg-ink hover:text-ivory transition-colors"
+                className="hidden md:flex items-center gap-1.5 h-8 px-3 border border-ink text-ink hover:bg-ink hover:text-ivory transition-colors relative"
                 style={{ fontSize: isKo ? 12 : 10, letterSpacing: isKo ? '0.04em' : '0.15em', textTransform: isKo ? 'none' : 'uppercase' }}
               >
                 <LayoutDashboard size={13} strokeWidth={1.5} />
                 {isKo ? '관리자' : 'Admin'}
+                {pendingOrders > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-live text-ivory flex items-center justify-center" style={{ fontSize: 9, fontWeight: 600 }}>
+                    {pendingOrders > 9 ? '9+' : pendingOrders}
+                  </span>
+                )}
               </Link>
             )}
             {user ? (
@@ -146,6 +177,26 @@ export default function Navbar() {
             </button>
           </div>
         </div>
+
+        {searchOpen && (
+          <div className="hidden md:block border-t border-line bg-ivory fade-up">
+            <form onSubmit={handleSearch} className="container-lux flex items-center gap-4 h-14">
+              <Search size={16} className="text-mute shrink-0" />
+              <input
+                ref={searchRef}
+                value={searchQ}
+                onChange={e => setSearchQ(e.target.value)}
+                placeholder={d.shop.search}
+                className="flex-1 bg-transparent text-sm outline-none placeholder:text-mute"
+              />
+              {searchQ && (
+                <button type="submit" className="text-[11px] tracking-[0.2em] uppercase text-stone hover:text-ink transition-colors shrink-0">
+                  Хайх →
+                </button>
+              )}
+            </form>
+          </div>
+        )}
 
         {open && (
           <div className="lg:hidden border-t border-line bg-ivory fade-up">

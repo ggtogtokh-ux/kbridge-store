@@ -1,38 +1,38 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { adminClient, cfConfig, requireSeller } from '@/lib/liveServer';
 
 export async function POST(req: Request) {
-  const { sessionId, cfInputId } = await req.json();
+  const { sessionId } = await req.json().catch(() => ({} as { sessionId?: string }));
+  if (!sessionId) return NextResponse.json({ error: 'sessionId байхгүй' }, { status: 400 });
 
-  const CF_ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const CF_TOKEN = process.env.CLOUDFLARE_API_TOKEN;
+  const db = adminClient();
+  if (!db) return NextResponse.json({ error: 'Supabase тохиргоо байхгүй' }, { status: 500 });
 
-  // Close Cloudflare live input
-  if (CF_ACCOUNT && CF_TOKEN && cfInputId) {
-    await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/stream/live_inputs/${cfInputId}`,
-      {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${CF_TOKEN}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ meta: { name: 'ended' } }),
-      }
-    );
+  const seller = await requireSeller(req, db);
+  if ('error' in seller) return NextResponse.json({ error: seller.error }, { status: seller.status });
+
+  const { data: session } = await db.from('live_sessions').select('*').eq('id', sessionId).maybeSingle();
+  if (!session) return NextResponse.json({ error: 'Лайв олдсонгүй' }, { status: 404 });
+  if (seller.role !== 'admin' && session.store_id && session.store_id !== seller.storeId) {
+    return NextResponse.json({ error: 'Энэ лайвыг дуусгах эрхгүй' }, { status: 403 });
   }
 
-  // Update Supabase session status
-  if (sessionId) {
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
-    await supabase
-      .from('live_sessions')
-      .update({ status: 'replay', ended_at: new Date().toISOString() })
-      .eq('id', sessionId);
+  // Disable the Cloudflare live input so the stream key/WHIP URL can't be reused
+  const cf = cfConfig();
+  const cfInputId = session.cf_input_id as string | undefined;
+  if (cf && cfInputId) {
+    await fetch(`${cf.base}/${cfInputId}`, {
+      method: 'PUT',
+      headers: cf.headers,
+      body: JSON.stringify({ enabled: false, meta: { name: `${session.title ?? 'live'} (ended)` } }),
+    }).catch(e => console.error('[live/end] Cloudflare error:', e));
   }
+
+  const { error } = await db
+    .from('live_sessions')
+    .update({ status: 'replay', ended_at: new Date().toISOString() })
+    .eq('id', sessionId);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   return NextResponse.json({ ok: true });
 }
