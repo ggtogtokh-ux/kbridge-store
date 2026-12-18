@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useT } from '@/lib/tx';
 import Link from 'next/link';
 import { Eye } from 'lucide-react';
 import { fmtPrice, fmtViewers, type LiveSession, type Product } from '@/lib/catalog';
@@ -21,6 +22,7 @@ function ytHeroEmbed(url: string) {
 export default function HeroSection() {
   const { d, pick, lang } = useI18n();
   const h = d.hero;
+  const x = useT();
   const [onAir, setOnAir] = useState<LiveSession[]>([]);
   const [pinned, setPinned] = useState<Product | null>(null);
   const featured = onAir[0] ?? null;
@@ -83,8 +85,8 @@ export default function HeroSection() {
         {!featured ? (
           <Link href="/live" className="relative order-1 lg:order-2 min-h-[320px] lg:min-h-[760px] bg-ink overflow-hidden flex flex-col items-center justify-center text-center text-ivory px-8">
             <span className="w-14 h-14 rounded-full border border-ivory/30 flex items-center justify-center mb-5"><Eye size={22} strokeWidth={1.25} /></span>
-            <p className="display text-[30px] md:text-[44px]">Одоогоор шууд нэвтрүүлэг алга</p>
-            <p className="text-sm text-ivory/60 mt-3">Удахгүй эхлэх лайвуудыг Лайв хэсгээс харна уу</p>
+            <p className="display text-[30px] md:text-[44px]">{x.live.heroNoLive}</p>
+            <p className="text-sm text-ivory/60 mt-3">{x.live.heroNoLiveSub}</p>
           </Link>
         ) : (
         <Link href={`/live/${featured.id}`} className="group relative block order-1 lg:order-2 min-h-[560px] lg:min-h-[760px] bg-ink overflow-hidden">

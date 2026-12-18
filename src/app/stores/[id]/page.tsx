@@ -2,103 +2,118 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Store as StoreIcon, Package } from 'lucide-react';
+import { Phone, AtSign, Globe, MapPin, Truck, Play } from 'lucide-react';
 import { supabase } from '@/lib/auth';
-import { fetchAllProducts } from '@/lib/db';
-import type { Store } from '@/lib/db';
+import { fetchAllProducts, type Store } from '@/lib/db';
 import { dbToProduct } from '@/lib/productUtils';
-import type { Product } from '@/lib/catalog';
+import { type LiveSession, type Product } from '@/lib/catalog';
+import { fetchLiveNow, letterAvatar } from '@/lib/liveSessions';
+import { useFollow } from '@/lib/follows';
+import { useI18n } from '@/lib/i18n';
+import { useT } from '@/lib/tx';
 import ProductCard from '@/components/ui/ProductCard';
 
 export default function StorePage({ params }: { params: Promise<{ id: string }> }) {
+  const x = useT();
+  const { lang } = useI18n();
   const [id, setId] = useState('');
   const [store, setStore] = useState<Store | null>(null);
   const [products, setProducts] = useState<Product[] | null>(null);
+  const [live, setLive] = useState<LiveSession | null>(null);
+  const follow = useFollow(id || null);
 
-  useEffect(() => {
-    params.then(p => setId(p.id));
-  }, [params]);
+  useEffect(() => { params.then((p) => setId(p.id)); }, [params]);
 
   useEffect(() => {
     if (!id || !supabase) return;
-    supabase.from('stores').select('*').eq('id', id).single().then(({ data }) => {
-      setStore(data as Store ?? null);
+    supabase.from('stores').select('*').eq('id', id).maybeSingle().then(({ data }) => setStore((data as Store) ?? null));
+    fetchAllProducts(200).then((data) => {
+      setProducts(data.filter((p) => p.store_id === id).map((p) => dbToProduct(p, p.store_name ? { brand: p.store_name } : undefined)));
     });
-    fetchAllProducts(100).then(data => {
-      const storeProds = data
-        .filter(p => p.store_id === id)
-        .map(p => dbToProduct(p, p.store_name ? { brand: p.store_name } : undefined));
-      setProducts(storeProds);
-    });
+    fetchLiveNow().then((l) => setLive(l.find((s) => s.storeId === id) ?? null));
   }, [id]);
 
   if (!store && products === null) {
-    return (
-      <main className="min-h-screen flex items-center justify-center pt-[var(--nav-h)]">
-        <div className="w-8 h-8 border-2 border-line border-t-ink rounded-full animate-spin" />
-      </main>
-    );
+    return <main className="min-h-[70vh] flex items-center justify-center"><div className="w-8 h-8 border-2 border-line border-t-ink rounded-full animate-spin" /></main>;
   }
-
   if (!store) {
     return (
-      <main className="container-lux pt-20 pb-32 text-center">
-        <p className="text-sm text-stone">Дэлгүүр олдсонгүй</p>
-        <Link href="/brands" className="btn btn-ink mt-6 inline-flex h-10 px-5 text-xs">Брэндүүд</Link>
+      <main className="min-h-[60vh] flex flex-col items-center justify-center text-center px-6">
+        <p className="text-sm text-stone">{x.common.storeNotFound}</p>
+        <Link href="/brands" className="btn btn-ink mt-6 inline-flex h-10 px-5 text-xs">{x.common.brands}</Link>
       </main>
     );
   }
 
-  return (
-    <div className="pb-32">
-      {/* Store header */}
-      <header className="bg-ink text-ivory">
-        <div className="container-lux pt-16 pb-14">
-          <div className="flex items-start gap-6">
-            {store.avatar_url ? (
-              <img src={store.avatar_url} alt="" className="w-20 h-20 object-cover shrink-0" />
-            ) : (
-              <div className="w-20 h-20 bg-ivory/10 flex items-center justify-center shrink-0">
-                <StoreIcon size={32} strokeWidth={1} className="text-ivory/50" />
-              </div>
-            )}
-            <div>
-              <span className="eyebrow text-ivory/50">KBridge.Store</span>
-              <h1 className="display text-[48px] md:text-[72px] mt-2">{store.name}</h1>
-              {store.name_ko && <p className="text-ivory/60 mt-1">{store.name_ko}</p>}
-              {store.description && <p className="text-sm text-ivory/50 mt-3 max-w-md">{store.description}</p>}
-            </div>
-          </div>
-          <div className="flex items-center gap-6 mt-10 text-sm text-ivory/50">
-            {store.category && <span>{store.category}</span>}
-            <span>{products?.length ?? 0} бараа</span>
-          </div>
-        </div>
-      </header>
+  const name = lang === 'ko' && store.name_ko ? store.name_ko : store.name;
+  const about = (lang === 'ko' && store.description_ko) || (lang === 'en' && store.description_en) || store.description;
+  const logo = store.logo_url || store.avatar_url || letterAvatar(store.name);
+  const ig = store.instagram?.replace(/^@/, '');
 
-      {/* Products */}
-      <section className="container-lux mt-16">
-        {products === null ? (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 md:gap-x-6 gap-y-12">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="animate-pulse">
-                <div className="aspect-[3/4] bg-sand" />
-                <div className="mt-3 h-3 bg-sand w-1/2" />
-                <div className="mt-2 h-4 bg-sand w-3/4" />
-              </div>
-            ))}
+  return (
+    <main className="pb-16">
+      {/* cover */}
+      <div className="relative h-44 md:h-72 bg-gradient-to-br from-ink to-stone">
+        {store.cover_url && <img src={store.cover_url} alt="" className="absolute inset-0 w-full h-full object-cover" />}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
+      </div>
+
+      <div className="max-w-5xl mx-auto px-4 md:px-8">
+        {/* header */}
+        <div className="-mt-12 flex items-end gap-4">
+          <span className="relative shrink-0">
+            <img src={logo} alt="" className={`w-24 h-24 rounded-full object-cover ring-4 ring-ivory bg-sand ${live ? 'outline outline-2 outline-live outline-offset-2' : ''}`} />
+            {live && <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 bg-live text-ivory text-[9px] font-bold px-1.5 rounded-sm">LIVE</span>}
+          </span>
+          <div className="flex-1 min-w-0 pb-1">
+            <h1 className="text-[22px] md:text-[28px] font-bold truncate">{name}</h1>
+            <p className="text-[13px] text-stone">
+              {x.store.followers(follow.count)} · {x.common.items(products?.length ?? 0)}
+            </p>
           </div>
-        ) : products.length === 0 ? (
-          <div className="border border-dashed border-line py-20 text-center">
-            <Package size={32} strokeWidth={1} className="mx-auto mb-4 text-mute" />
-            <p className="text-sm text-stone">Бараа байхгүй байна</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 md:gap-x-6 gap-y-12 md:gap-y-16">
-            {products.map(p => <ProductCard key={p.id} p={p} />)}
+          <button
+            onClick={follow.toggle}
+            className={`shrink-0 mb-1 h-10 px-5 rounded-full text-[14px] font-semibold transition-colors ${follow.following ? 'border border-line bg-paper' : 'bg-live text-ivory'}`}
+          >
+            {follow.following ? x.live.following : x.live.follow}
+          </button>
+        </div>
+
+        {about && <p className="mt-4 text-[14.5px] leading-relaxed text-ink/80 whitespace-pre-line max-w-2xl">{about}</p>}
+
+        {/* contacts */}
+        {(store.phone || ig || store.facebook || store.address || store.shipping_note) && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {store.phone && <a href={`tel:${store.phone}`} className="h-9 px-3 rounded-full bg-sand text-[13px] flex items-center gap-1.5"><Phone size={14} /> {store.phone}</a>}
+            {ig && <a href={`https://instagram.com/${ig}`} target="_blank" rel="noopener noreferrer" className="h-9 px-3 rounded-full bg-sand text-[13px] flex items-center gap-1.5"><AtSign size={14} /> {ig}</a>}
+            {store.facebook && <a href={store.facebook.startsWith('http') ? store.facebook : `https://facebook.com/${store.facebook}`} target="_blank" rel="noopener noreferrer" className="h-9 px-3 rounded-full bg-sand text-[13px] flex items-center gap-1.5"><Globe size={14} /> Facebook</a>}
+            {store.address && <span className="h-9 px-3 rounded-full bg-sand text-[13px] flex items-center gap-1.5"><MapPin size={14} /> {store.address}</span>}
+            {store.shipping_note && <span className="min-h-9 py-1.5 px-3 rounded-full bg-emerald-50 text-emerald-800 text-[13px] flex items-center gap-1.5"><Truck size={14} /> {store.shipping_note}</span>}
           </div>
         )}
-      </section>
-    </div>
+
+        {/* live now */}
+        {live && (
+          <Link href={`/live/${live.id}`} className="mt-6 flex items-center gap-3 bg-ink text-ivory rounded-2xl p-3 pr-4">
+            <span className="w-11 h-11 rounded-full bg-live flex items-center justify-center shrink-0"><Play size={18} className="fill-ivory" /></span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-[11px] font-bold tracking-[0.15em] text-live">{x.store.liveNow}</span>
+              <span className="block text-[15px] font-semibold truncate">{live.title[lang] ?? live.title.mn}</span>
+            </span>
+            <span className="shrink-0 h-9 px-4 rounded-full bg-live text-[13px] font-semibold flex items-center">{x.live.watchNow}</span>
+          </Link>
+        )}
+
+        {/* products */}
+        <h2 className="mt-10 mb-4 text-[17px] font-bold">{x.store.products}</h2>
+        {products && products.length === 0 ? (
+          <p className="text-sm text-stone py-12 text-center border border-dashed border-line rounded-xl">{x.common.noProducts}</p>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-8">
+            {(products ?? []).map((p) => <ProductCard key={p.id} p={p} />)}
+          </div>
+        )}
+      </div>
+    </main>
   );
 }

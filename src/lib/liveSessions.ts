@@ -2,7 +2,13 @@ import { type LiveSession } from '@/lib/catalog';
 import { supabase } from '@/lib/auth';
 
 const DEFAULT_IMG = 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200&q=85&auto=format&fit=crop';
-const AVATAR = 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=120';
+/** Letter avatar (no external image needed) */
+export function letterAvatar(name: string): string {
+  const ch = (name.trim()[0] ?? 'K').toUpperCase();
+  const hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'><rect width='80' height='80' fill='hsl(${hue},45%,42%)'/><text x='50%' y='54%' font-family='Arial,sans-serif' font-size='38' font-weight='700' fill='white' text-anchor='middle' dominant-baseline='middle'>${ch}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
 
 /** A "live" row older than this that was never ended is treated as abandoned. */
 export const STALE_LIVE_MS = 12 * 60 * 60 * 1000;
@@ -30,8 +36,9 @@ export function mapLiveRow(row: Record<string, unknown>): LiveSession {
       ko: (row.title_ko as string) ?? (row.title as string) ?? '라이브',
       en: (row.title as string) ?? 'Live',
     },
-    host: (row.host_name as string) ?? 'KBridge',
-    hostAvatar: AVATAR,
+    host: (row.host_name as string) || 'KBridge',
+    hostAvatar: letterAvatar((row.host_name as string) || 'KBridge'),
+    storeId: (row.store_id as string) ?? undefined,
     viewers: (row.viewer_count as number) ?? 0,
     img,
     status,
@@ -53,5 +60,20 @@ export async function fetchLiveNow(): Promise<LiveSession[]> {
     .order('created_at', { ascending: false })
     .limit(30);
   if (error) { console.error('[fetchLiveNow]', error.message); return []; }
-  return (data as Record<string, unknown>[]).map(mapLiveRow);
+  return withHosts((data as Record<string, unknown>[]).map(mapLiveRow));
+}
+
+/** Attach store name + logo to sessions (host shown on the live screen). */
+export async function withHosts(lives: LiveSession[]): Promise<LiveSession[]> {
+  const ids = [...new Set(lives.map((l) => l.storeId).filter(Boolean))] as string[];
+  if (!supabase || ids.length === 0) return lives;
+  const { data } = await supabase.from('stores').select('*').in('id', ids);
+  type Row = { id: string; name: string; logo_url?: string | null; avatar_url?: string | null; cover_url?: string | null };
+  const map = new Map(((data ?? []) as Row[]).map((s) => [s.id, s]));
+  return lives.map((l) => {
+    const st = l.storeId ? map.get(l.storeId) : undefined;
+    if (!st) return l;
+    const custom = l.img.includes('unsplash.com') ? (st.cover_url || l.img) : l.img;
+    return { ...l, host: st.name, hostAvatar: st.logo_url || st.avatar_url || letterAvatar(st.name), img: custom };
+  });
 }

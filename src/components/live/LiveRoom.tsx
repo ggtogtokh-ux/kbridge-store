@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Eye, Heart, Share2, Send, ChevronLeft, Bell, Play, Volume2, VolumeX, Maximize2, Square, Trash2, Pin, X, ShoppingBag, ChevronRight, Check } from 'lucide-react';
+import { Eye, Heart, Share2, Send, ChevronLeft, Bell, Play, Volume2, VolumeX, Maximize2, Square, Trash2, Pin, X, ShoppingBag, ChevronRight, Check, ShoppingCart, Zap, Minus, Plus } from 'lucide-react';
 import { useCart } from '@/lib/cart';
 import { fmtPrice, fmtSchedule, fmtViewers, type LiveSession, type Product } from '@/lib/catalog';
 import LiveBadge from '@/components/ui/LiveBadge';
@@ -11,6 +11,11 @@ import { useI18n } from '@/lib/i18n';
 import { useAuth, supabase } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
 import { createOrder } from '@/lib/db';
+import { useT } from '@/lib/tx';
+import { useFollow } from '@/lib/follows';
+import { useCoupons, redeemCoupon } from '@/lib/coupons';
+import CouponPicker from '@/components/ui/CouponPicker';
+import SignupPromo from '@/components/ui/SignupPromo';
 
 type Msg = { id: number; user: string; text: string; kind?: 'order' | 'host' };
 
@@ -24,10 +29,17 @@ type RoomProps = {
 };
 
 export default function LiveRoom({ live, items, others, immersive, onClose }: RoomProps) {
-  const { add } = useCart();
+  const { add, lines: cartLines, total: cartTotal, setOpen: setCartOpen, setQty } = useCart();
   const { d, pick } = useI18n();
   const { user } = useAuth();
   const router = useRouter();
+  const x = useT();
+  const follow = useFollow(live.storeId);
+  const [activity, setActivity] = useState<{ id: number; name: string; kind: 'cart' | 'order' }[]>([]);
+  const [gripSheet, setGripSheet] = useState(false);
+  const [sheetTab, setSheetTab] = useState<'items' | 'cart'>('items');
+  const { coupons, reload: reloadCoupons } = useCoupons();
+  const [couponId, setCouponId] = useState<string | null>(null);
   const canManage = user && (user.role === 'admin' || user.role === 'seller');
   const t = d.room;
   const title = pick(live.title);
@@ -60,6 +72,17 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const channelRef = useRef<any>(null);
   const anonKey = useRef(`anon_${Math.random().toString(36).slice(2, 8)}`);
+  const maskedMe = () => `${(user?.name ?? x.live.guest).trim().slice(0, 1)}**`;
+  const pushActivity = (kind: 'cart' | 'order', name: string) => {
+    const id = idRef.current++;
+    setActivity((a) => [...a.slice(-2), { id, name, kind }]);
+    setTimeout(() => setActivity((a) => a.filter((v) => v.id !== id)), 4500);
+  };
+  const floatHeart = () => {
+    const id = idRef.current++;
+    setHearts((h) => [...h, id]);
+    setTimeout(() => setHearts((h) => h.filter((v) => v !== id)), 2600);
+  };
 
   const enterFullscreen = () => {
     const el = containerRef.current;
@@ -134,6 +157,13 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
       .on('broadcast', { event: 'pin' }, ({ payload }) => {
         setPinnedChat(payload.msg ? { text: payload.msg.text as string, userName: payload.msg.userName as string } : null);
       })
+      .on('broadcast', { event: 'activity' }, ({ payload }) => {
+        pushActivity(payload.kind === 'order' ? 'order' : 'cart', String(payload.name ?? '**'));
+      })
+      .on('broadcast', { event: 'like' }, () => {
+        setLikes((n) => n + 1);
+        floatHeart();
+      })
       .on('broadcast', { event: 'pinned-product' }, ({ payload }) => {
         const idx = payload.index as number;
         if (idx >= 0 && idx < items.length) setPinned(idx);
@@ -167,18 +197,18 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
     channelRef.current?.send({
       type: 'broadcast',
       event: 'chat',
-      payload: { userName: user?.name ?? 'Зочин', text },
+      payload: { userName: user?.name ?? x.live.guest, text },
     });
     // DB insert for persistence (new viewers loading the page will see it)
     supabase?.from('live_chat_messages').insert({
       live_id: live.id,
-      user_name: user?.name ?? 'Зочин',
+      user_name: user?.name ?? x.live.guest,
       user_key: presenceKey,
       text,
     });
   };
   const pinMsg = async (msg: Msg) => {
-    const pinData = { text: msg.text, userName: msg.user === '__me__' ? (user?.name ?? 'Зочин') : msg.user };
+    const pinData = { text: msg.text, userName: msg.user === '__me__' ? (user?.name ?? x.live.guest) : msg.user };
     setPinnedChat(pinData);
     channelRef.current?.send({ type: 'broadcast', event: 'pin', payload: { msg: pinData } });
     supabase?.from('live_sessions').update({ pinned_message: pinData }).eq('id', live.id);
@@ -190,10 +220,9 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
   };
 
   const heart = () => {
-    const id = idRef.current++;
     setLikes((n) => n + 1);
-    setHearts((h) => [...h, id]);
-    setTimeout(() => setHearts((h) => h.filter((x) => x !== id)), 2600);
+    floatHeart();
+    channelRef.current?.send({ type: 'broadcast', event: 'like', payload: {} });
   };
   const share = () => {
     const url = window.location.href;
@@ -205,7 +234,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
   };
 
   const endLive = async () => {
-    if (!supabase || !confirm('Лайвыг дуусгах уу?')) return;
+    if (!supabase || !confirm(x.live.endConfirm)) return;
     const token = (await supabase.auth.getSession()).data.session?.access_token;
     const res = await fetch('/api/live/end', {
       method: 'POST',
@@ -217,7 +246,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
   };
 
   const deleteLive = async () => {
-    if (!supabase || !confirm('Лайвыг устгах уу? Энэ үйлдлийг буцаах боломжгүй.')) return;
+    if (!supabase || !confirm(x.live.deleteConfirm)) return;
     await supabase.from('live_sessions').delete().eq('id', live.id);
     router.push('/live');
   };
@@ -236,12 +265,20 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
       size: size[item.id] ?? item.sizes?.[0],
       liveId: lp && isLive ? live.id : undefined,
     });
-    if (isLive) setMsgs((m) => [...m, { id: idRef.current++, user: '__me__', text: item.name, kind: 'order' }]);
+    if (immersive) setCartOpen(false); // stay in the live; cart is shown in the product sheet
+    if (isLive) {
+      const name = maskedMe();
+      pushActivity('cart', name);
+      channelRef.current?.send({ type: 'broadcast', event: 'activity', payload: { kind: 'cart', name } });
+    }
   };
 
   const orderLivePrice = orderProduct
     ? (isLive ? (live.livePrices?.[orderProduct.id] ?? orderProduct.price) : orderProduct.price)
     : 0;
+  const orderCoupon = coupons.find((c) => c.id === couponId) ?? null;
+  const orderDiscount = orderCoupon ? Math.min(orderCoupon.amount, orderLivePrice) : 0;
+  const orderPay = Math.max(0, orderLivePrice - orderDiscount);
 
   const mm = String(Math.floor(secs / 60)).padStart(2, '0');
   const ss = String(secs % 60).padStart(2, '0');
@@ -347,9 +384,9 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                 <div className="w-14 h-14 rounded-full bg-emerald-50 flex items-center justify-center mx-auto mb-4">
                   <Check size={28} className="text-emerald-500" />
                 </div>
-                <p className="display text-xl mb-2">Захиалга илгээгдлээ</p>
-                <p className="text-sm text-stone mb-6">Захиалга хүлээн авлаа. Удахгүй холбогдох болно.</p>
-                <button onClick={() => { setOrderProduct(null); setOrderDone(false); }} className="btn btn-ink h-11 px-8 text-sm">Хаах</button>
+                <p className="display text-xl mb-2">{x.live.orderSent}</p>
+                <p className="text-sm text-stone mb-6">{x.live.orderSentSub}</p>
+                <button onClick={() => { setOrderProduct(null); setOrderDone(false); }} className="btn btn-ink h-11 px-8 text-sm">{x.common.close}</button>
               </div>
             ) : (
               <div className="p-5 space-y-4">
@@ -395,6 +432,13 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                     />
                   </div>
                 </div>
+                <CouponPicker coupons={coupons} total={orderLivePrice} value={couponId} onChange={setCouponId} />
+                {orderDiscount > 0 && (
+                  <div className="flex justify-between text-[13px]">
+                    <span className="text-live">{x.coupon.discount} −{fmtPrice(orderDiscount)}</span>
+                    <span className="font-semibold tabular-nums">{x.coupon.pay}: {fmtPrice(orderPay)}</span>
+                  </div>
+                )}
                 {orderErr && <p className="text-xs text-live bg-live/10 px-3 py-2">{orderErr}</p>}
                 <button
                   disabled={ordering || !orderForm.name || !orderForm.phone}
@@ -411,7 +455,8 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                       live_id: isLive ? live.id : null,
                       quantity: 1,
                       unit_price: orderLivePrice,
-                      total: orderLivePrice,
+                      total: orderPay,
+                      ...(orderDiscount > 0 ? { discount: orderDiscount } : {}),
                       status: 'pending',
                       customer_name: orderForm.name || null,
                       phone: orderForm.phone || null,
@@ -419,11 +464,21 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                     });
                     setOrdering(false);
                     if (!result) {
-                      setOrderErr('Захиалга илгээхэд алдаа гарлаа. Дахин оролдоно уу.');
+                      setOrderErr(x.live.orderErr);
                       return;
                     }
+                    if (orderDiscount > 0 && orderCoupon) {
+                      await redeemCoupon(orderCoupon.id, result.id);
+                      setCouponId(null);
+                      reloadCoupons();
+                    }
                     setOrderDone(true);
-                    if (isLive) setMsgs(m => [...m, { id: idRef.current++, user: '__me__', text: orderProduct.name, kind: 'order' }]);
+                    if (isLive) {
+                      setMsgs(m => [...m, { id: idRef.current++, user: '__me__', text: orderProduct.name, kind: 'order' }]);
+                      const name = maskedMe();
+                      pushActivity('order', name);
+                      channelRef.current?.send({ type: 'broadcast', event: 'activity', payload: { kind: 'order', name } });
+                    }
                   }}
                   className="btn btn-ink w-full h-12 text-sm flex items-center justify-center gap-2 disabled:opacity-50"
                 >
@@ -440,64 +495,77 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
     </>
   );
 
-  /* ───────── Full-screen vertical layout (phones) ───────── */
+  /* ───────── Full-screen vertical layout (phones) — Grip style ───────── */
   function renderImmersive() {
     const close = () => (onClose ? onClose() : router.push('/live'));
+    const shadow = { textShadow: '0 1px 3px rgba(0,0,0,.6)' };
+    const priceOf = (it: Product) => (isLive ? live.livePrices?.[it.id] ?? it.price : it.price);
+    const openSheet = (tabKey: 'items' | 'cart' = 'items') => { setSheetTab(tabKey); setGripSheet(true); };
+
     return (
       <div ref={containerRef} className="relative h-full w-full bg-black text-ivory overflow-hidden select-none">
         {/* video */}
         <div className="absolute inset-0" onDoubleClick={isLive ? heart : undefined}>
           <VideoPlayer src={live.streamUrl} poster={live.img} isLive={isLive} externalMuted={muted} />
         </div>
-        <div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-black/60 to-transparent pointer-events-none" />
-        <div className="absolute inset-x-0 bottom-0 h-[55%] bg-gradient-to-t from-black/80 via-black/30 to-transparent pointer-events-none" />
+        <div className="absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-black/55 to-transparent pointer-events-none" />
+        <div className="absolute inset-x-0 bottom-0 h-[60%] bg-gradient-to-t from-black/75 via-black/25 to-transparent pointer-events-none" />
 
-        {/* top bar */}
-        <div className="absolute top-0 inset-x-0 pt-[max(env(safe-area-inset-top),12px)] px-3 flex items-center gap-2">
-          <div className="flex items-center gap-2 bg-black/35 backdrop-blur-md rounded-full pl-1 pr-1.5 py-1 min-w-0">
-            <img src={live.hostAvatar} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
-            <div className="min-w-0 pr-1">
-              <p className="text-[13px] font-semibold leading-tight truncate max-w-[120px]">{live.host}</p>
-              {isLive && <p className="text-[10px] text-ivory/70 tabular-nums leading-tight">{fmtViewers(viewers)} үзэж байна</p>}
+        {/* top: actions */}
+        <div className="absolute top-0 inset-x-0 pt-[max(env(safe-area-inset-top),10px)] px-3 flex items-center justify-end gap-4">
+          {live.streamUrl && (
+            <button onClick={() => setMuted(!muted)} aria-label={t.sound} className="drop-shadow">
+              {muted ? <VolumeX size={24} /> : <Volume2 size={24} />}
+            </button>
+          )}
+          <button onClick={share} aria-label={x.common.share} className="drop-shadow"><Share2 size={22} /></button>
+          <button onClick={close} aria-label={x.common.close} className="drop-shadow"><X size={26} /></button>
+        </div>
+
+        {/* host + title */}
+        <div className="absolute top-[calc(max(env(safe-area-inset-top),10px)+42px)] left-3 right-3">
+          <div className="flex items-center gap-2.5">
+            <img src={live.hostAvatar} alt="" className="w-11 h-11 rounded-full object-cover ring-2 ring-live shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[15px] font-bold leading-tight truncate max-w-[45vw]" style={shadow}>{live.host}</p>
+              <p className="flex items-center gap-2.5 text-[12px] text-ivory/85 tabular-nums" style={shadow}>
+                <span className="flex items-center gap-0.5"><Heart size={11} className="fill-ivory" /> {fmtViewers(likes + follow.count)}</span>
+                <span className="flex items-center gap-0.5"><Eye size={12} /> {fmtViewers(viewers)}</span>
+              </p>
             </div>
-            <button className="shrink-0 h-7 px-3 rounded-full bg-live text-[11px] font-semibold">{t.follow}</button>
+            {follow.canFollow && (
+              <button
+                onClick={follow.toggle}
+                className={`ml-1 h-8 px-3.5 rounded-full text-[13px] font-semibold transition-colors ${follow.following ? 'bg-black/30 border border-ivory/60' : 'bg-live'}`}
+              >
+                {follow.following ? x.live.following : x.live.follow}
+              </button>
+            )}
+            {isLive && (
+              <span className="ml-auto flex items-center gap-1 bg-live rounded px-1.5 py-0.5 text-[10px] font-bold tracking-[0.12em]">
+                <span className="w-1.5 h-1.5 rounded-full bg-ivory animate-pulse" /> LIVE
+              </span>
+            )}
           </div>
-          <div className="flex-1" />
-          {isLive && (
-            <span className="flex items-center gap-1 bg-live rounded px-2 py-1 text-[10px] font-bold tracking-[0.15em]">
-              <span className="w-1.5 h-1.5 rounded-full bg-ivory animate-pulse" /> LIVE
-            </span>
+          <p className="mt-2 text-[15px] font-medium leading-snug line-clamp-2" style={shadow}>{title}</p>
+
+          {pinnedChat && isLive && (
+            <div className="mt-2 inline-flex max-w-full items-start gap-1.5 bg-gold/90 text-ink rounded-lg px-2.5 py-1.5 fade-up">
+              <Pin size={12} className="shrink-0 mt-0.5" />
+              <p className="text-[12.5px] leading-snug"><b>{pinnedChat.userName}</b> {pinnedChat.text}</p>
+              {canManage && <button onClick={unpinMsg} className="shrink-0 opacity-70"><X size={13} /></button>}
+            </div>
           )}
-          {isLive && (
-            <span className="flex items-center gap-1 bg-black/35 backdrop-blur-md rounded px-2 py-1 text-[11px] tabular-nums">
-              <Eye size={12} /> {fmtViewers(viewers)}
-            </span>
-          )}
-          <button onClick={close} className="w-9 h-9 rounded-full bg-black/35 backdrop-blur-md flex items-center justify-center" aria-label="Хаах">
-            <X size={18} />
-          </button>
         </div>
 
         {/* tap to unmute */}
         {live.streamUrl && muted && isLive && (
           <button
             onClick={() => setMuted(false)}
-            className="absolute top-[calc(max(env(safe-area-inset-top),12px)+56px)] left-1/2 -translate-x-1/2 flex items-center gap-1.5 bg-black/50 backdrop-blur-md rounded-full px-3.5 py-2 text-[12px] fade-up"
+            className="absolute top-[42%] left-1/2 -translate-x-1/2 flex items-center gap-1.5 bg-black/55 backdrop-blur-md rounded-full px-4 py-2.5 text-[13px] fade-up"
           >
-            <VolumeX size={14} /> Дуу асаах бол дарна уу
+            <VolumeX size={15} /> {x.live.tapUnmute}
           </button>
-        )}
-
-        {/* pinned message */}
-        {pinnedChat && isLive && (
-          <div className="absolute top-[calc(max(env(safe-area-inset-top),12px)+100px)] inset-x-3 bg-black/45 backdrop-blur-md rounded-xl px-3 py-2 flex items-start gap-2 fade-up">
-            <Pin size={12} className="shrink-0 mt-0.5 text-gold" />
-            <div className="flex-1 min-w-0">
-              <span className="text-[11px] font-semibold text-gold">{pinnedChat.userName}</span>
-              <p className="text-[13px] leading-snug">{pinnedChat.text}</p>
-            </div>
-            {canManage && <button onClick={unpinMsg} className="shrink-0 opacity-70"><X size={14} /></button>}
-          </div>
         )}
 
         {/* not-live states */}
@@ -514,117 +582,208 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
         {live.status === 'replay' && !live.streamUrl && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-ivory/80">
             <Play size={36} strokeWidth={1.25} />
-            <p className="text-sm">Лайв дууссан</p>
+            <p className="text-sm">{x.live.ended}</p>
           </div>
         )}
 
+        {/* purchase / cart activity */}
+        <div className="absolute right-3 bottom-[calc(env(safe-area-inset-bottom)+190px)] flex flex-col items-end gap-2 pointer-events-none">
+          {activity.map((a) => (
+            <span key={a.id} className="fade-up flex items-center gap-1.5 bg-black/55 backdrop-blur-md rounded-full pl-2.5 pr-3.5 py-1.5 text-[12.5px]">
+              <ShoppingCart size={13} />
+              {a.kind === 'order'
+                ? <span className="text-gold font-semibold">{x.live.purchased(a.name)}</span>
+                : <span>{x.live.addedCart(a.name)}</span>}
+            </span>
+          ))}
+        </div>
+
         {/* floating hearts */}
-        <div className="absolute right-6 bottom-56 w-10 h-10 pointer-events-none">
+        <div className="absolute right-7 bottom-[calc(env(safe-area-inset-bottom)+70px)] w-10 h-10 pointer-events-none">
           {hearts.map((h, i) => (
             <Heart key={h} size={26} className="heart absolute text-live fill-live" style={{ left: (i % 3) * 10 - 10 }} />
           ))}
         </div>
 
-        {/* right rail */}
-        <div className="absolute right-2.5 bottom-[calc(env(safe-area-inset-bottom)+150px)] flex flex-col items-center gap-5">
-          {isLive && (
-            <button onClick={heart} className="flex flex-col items-center gap-1" aria-label={t.like}>
-              <span className="w-11 h-11 rounded-full bg-black/35 backdrop-blur-md flex items-center justify-center active:scale-90 transition-transform">
-                <Heart size={22} className={likes > 0 ? 'fill-live text-live' : ''} />
-              </span>
-              <span className="text-[11px] font-semibold tabular-nums drop-shadow">{likes}</span>
-            </button>
-          )}
-          {items.length > 0 && (
-            <button onClick={() => setShowSheet(true)} className="flex flex-col items-center gap-1" aria-label="Бараа">
-              <span className="relative w-11 h-11 rounded-full bg-gold text-ink flex items-center justify-center active:scale-90 transition-transform">
-                <ShoppingBag size={20} />
-                <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-live text-ivory text-[10px] font-bold flex items-center justify-center">{items.length}</span>
-              </span>
-              <span className="text-[11px] font-semibold drop-shadow">Бараа</span>
-            </button>
-          )}
-          <button onClick={share} className="flex flex-col items-center gap-1" aria-label={t.share}>
-            <span className="w-11 h-11 rounded-full bg-black/35 backdrop-blur-md flex items-center justify-center"><Share2 size={19} /></span>
-            <span className="text-[11px] font-semibold drop-shadow">{t.share}</span>
-          </button>
-          {live.streamUrl && (
-            <button onClick={() => setMuted(!muted)} className="w-11 h-11 rounded-full bg-black/35 backdrop-blur-md flex items-center justify-center" aria-label={t.sound}>
-              {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
-            </button>
-          )}
-        </div>
-
-        {/* bottom: title, chat, product, input */}
+        {/* bottom: chat, product, input */}
         <div className="absolute inset-x-0 bottom-0 pb-[max(env(safe-area-inset-bottom),10px)] px-3 space-y-2.5">
           {isLive && (
             <div
               ref={chatRef}
-              className="w-[78%] max-h-[26vh] overflow-y-auto no-scrollbar space-y-1.5 [mask-image:linear-gradient(to_bottom,transparent,black_28%)] pt-6"
+              className="w-[80%] max-h-[28vh] overflow-y-auto no-scrollbar space-y-1 [mask-image:linear-gradient(to_bottom,transparent,black_30%)] pt-8"
             >
-              {msgs.slice(-30).map((m) => (
-                <div key={m.id} className="fade-up flex">
+              {msgs.slice(-40).map((m) => (
+                <p key={m.id} className="fade-up text-[14px] leading-snug" style={shadow}>
                   {m.kind === 'order' ? (
-                    <p className="inline-block bg-gold/90 text-ink rounded-2xl px-3 py-1.5 text-[12.5px] font-medium">🛍 {who(m.user)} — {t.ordered(m.text)}</p>
+                    <span className="text-gold font-semibold">🛍 {who(m.user)} · {m.text}</span>
                   ) : (
-                    <p className="inline-block bg-black/35 backdrop-blur-sm rounded-2xl px-3 py-1.5 text-[13px] leading-snug">
-                      <span className={`font-semibold mr-1.5 ${m.kind === 'host' ? 'text-gold' : 'text-ivory/70'}`}>{m.kind === 'host' ? live.host : who(m.user)}</span>
-                      {msgText(m)}
+                    <>
+                      <span className={`font-bold mr-1.5 ${m.kind === 'host' ? 'text-gold' : 'text-ivory/75'}`}>
+                        {m.kind === 'host' ? `${live.host} · ${x.live.host}` : who(m.user)}
+                      </span>
+                      <span className="text-ivory">{msgText(m)}</span>
                       {canManage && (
-                        <button onClick={() => pinMsg(m)} className="ml-2 align-middle text-ivory/50" aria-label="Pin"><Pin size={11} /></button>
+                        <button onClick={() => pinMsg(m)} className="ml-1.5 align-middle text-ivory/50" aria-label="Pin"><Pin size={11} /></button>
                       )}
-                    </p>
+                    </>
                   )}
-                </div>
+                </p>
               ))}
             </div>
           )}
 
-          {!isLive && <h1 className="display text-[28px] leading-tight drop-shadow pr-16">{title}</h1>}
+          {p ? (
+            <button
+              onClick={() => openSheet('items')}
+              className="relative w-[86%] max-w-sm flex items-center gap-3 bg-ivory text-ink rounded-xl p-2 pr-3 text-left shadow-lg active:scale-[0.99] transition-transform"
+            >
+              <span className="absolute -top-2 -left-2 min-w-6 h-6 px-1.5 rounded-full bg-live text-ivory text-[11px] font-bold flex items-center justify-center ring-2 ring-black/20">
+                {items.length}
+              </span>
+              <img src={p.img} alt="" className="w-[60px] h-[60px] object-cover rounded-lg shrink-0" />
+              <span className="flex-1 min-w-0">
+                <span className="block text-[13.5px] truncate">{p.name}</span>
+                <span className="block text-[15px] font-bold text-live tabular-nums">{fmtPrice(priceOf(p))}</span>
+              </span>
+              <span className="shrink-0 h-9 px-3.5 rounded-full bg-ink text-ivory text-[12.5px] font-semibold flex items-center">{x.live.viewProducts}</span>
+            </button>
+          ) : null}
 
-          {p && (
-            <div className="w-[82%] flex items-center gap-2.5 bg-ivory/95 text-ink rounded-xl p-2 shadow-lg">
-              <button onClick={() => { setSheetProduct(p); setShowSheet(true); }} className="shrink-0">
-                <img src={p.img} alt="" className="w-12 h-14 object-cover rounded-lg" />
-              </button>
-              <div className="flex-1 min-w-0">
-                <span className="text-[9px] font-bold tracking-[0.15em] uppercase text-live">{isLive ? t.nowPresenting : t.inThisLive}</span>
-                <p className="text-[12.5px] truncate leading-tight">{p.name}</p>
-                <p className="text-[13px] font-semibold tabular-nums leading-tight">
-                  <span className={livePrice && isLive ? 'text-live' : ''}>{fmtPrice(isLive ? price : p.price)}</span>
-                  {livePrice && isLive && <span className="ml-1.5 text-[11px] font-normal text-mute line-through">{fmtPrice(p.price)}</span>}
-                </p>
-              </div>
-              <button onClick={() => setOrderProduct(p)} className="shrink-0 h-9 px-3.5 rounded-lg bg-live text-ivory text-[12px] font-semibold active:scale-95 transition-transform">
-                {t.buyNow}
-              </button>
-            </div>
-          )}
-
+          {!user && <SignupPromo variant="bar" className="-mx-3 rounded-none" />}
           {isLive && (
             <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex items-center gap-2">
               <div className="flex-1 flex items-center bg-black/40 backdrop-blur-md border border-ivory/15 rounded-full pl-4 pr-1 h-11">
                 <input
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Сэтгэгдэл бичих…"
+                  placeholder={x.live.comment}
                   enterKeyHint="send"
                   className="flex-1 bg-transparent text-[14px] outline-none placeholder:text-ivory/55 min-w-0"
                 />
                 {draft.trim() && (
-                  <button type="submit" className="w-9 h-9 rounded-full bg-live flex items-center justify-center" aria-label={t.send}>
+                  <button type="submit" className="w-9 h-9 rounded-full bg-live flex items-center justify-center" aria-label={x.common.send}>
                     <Send size={15} />
                   </button>
                 )}
               </div>
+              <button type="button" onClick={() => openSheet('cart')} className="relative w-11 h-11 rounded-full bg-black/40 backdrop-blur-md border border-ivory/15 flex items-center justify-center" aria-label="Cart">
+                <ShoppingCart size={19} />
+                {cartLines.length > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-live text-[10px] font-bold flex items-center justify-center">{cartLines.length}</span>
+                )}
+              </button>
+              <button type="button" onClick={heart} className="w-11 h-11 rounded-full bg-black/40 backdrop-blur-md border border-ivory/15 flex items-center justify-center active:scale-90 transition-transform" aria-label={t.like}>
+                <Heart size={20} className="text-live fill-live" />
+              </button>
               {canManage && (
-                <button type="button" onClick={endLive} className="h-11 px-3 rounded-full bg-black/40 backdrop-blur-md border border-ivory/15 text-[11px] flex items-center gap-1" aria-label="Дуусгах">
-                  <Square size={12} /> Дуусгах
+                <button type="button" onClick={endLive} className="h-11 px-3 rounded-full bg-black/40 backdrop-blur-md border border-ivory/15 text-[11px] flex items-center gap-1">
+                  <Square size={12} /> {x.live.end}
                 </button>
               )}
             </form>
           )}
         </div>
+
+        {/* product / cart sheet */}
+        {gripSheet && (
+          <div className="absolute inset-0 z-[85] flex flex-col justify-end">
+            <div className="absolute inset-0 bg-black/30" onClick={() => setGripSheet(false)} />
+            <div className="relative bg-ivory text-ink rounded-t-2xl h-[74%] flex flex-col fade-up">
+              <div className="flex items-stretch border-b border-line px-2">
+                {(['items', 'cart'] as const).map((k) => (
+                  <button
+                    key={k}
+                    onClick={() => setSheetTab(k)}
+                    className={`flex-1 h-14 text-[15px] border-b-2 -mb-px transition-colors ${sheetTab === k ? 'border-live text-live font-bold' : 'border-transparent text-stone'}`}
+                  >
+                    {k === 'items' ? x.live.productsTab(items.length) : x.live.cartTab(cartLines.length)}
+                  </button>
+                ))}
+                <button onClick={() => setGripSheet(false)} className="w-12 flex items-center justify-center" aria-label={x.common.close}><X size={22} /></button>
+              </div>
+
+              {sheetTab === 'items' ? (
+                <div className="flex-1 overflow-y-auto divide-y divide-line">
+                  {items.length === 0 && <p className="text-center text-stone text-sm py-16">{x.live.noItems}</p>}
+                  {items.map((it, i) => {
+                    const pr = priceOf(it);
+                    const base = isLive && live.livePrices?.[it.id] !== undefined ? it.price : it.orig;
+                    const off = base && base > pr ? Math.round((1 - pr / base) * 100) : 0;
+                    return (
+                      <div key={it.id} className={`flex gap-3.5 p-4 ${i === pinned && isLive ? 'bg-live/[0.04]' : ''}`}>
+                        <button onClick={() => { setGripSheet(false); router.push(`/shop/${it.id}`); }} className="relative w-24 h-28 shrink-0 rounded-xl overflow-hidden bg-sand">
+                          <img src={it.img} alt="" className="w-full h-full object-cover" />
+                          {i === pinned && isLive && (
+                            <span className="absolute top-1.5 left-1.5 w-6 h-6 rounded-md bg-violet-600 text-ivory flex items-center justify-center"><Zap size={13} className="fill-ivory" /></span>
+                          )}
+                        </button>
+                        <div className="flex-1 min-w-0 flex flex-col">
+                          <p className="text-[15px] leading-snug line-clamp-2">{it.name}</p>
+                          <p className="text-[18px] font-bold tabular-nums mt-1">
+                            {off > 0 && <span className="text-live mr-1.5">{off}%</span>}
+                            {fmtPrice(pr)}
+                          </p>
+                          <p className="text-[12px] text-stone mt-0.5">{it.freeShipping ? x.live.freeShip : x.live.shipNote}</p>
+                          {it.stock > 0 && it.stock <= 5 && <p className="text-[11.5px] text-live mt-0.5">{x.common.stockLeft(it.stock)}</p>}
+                          <div className="mt-auto pt-2 flex justify-end gap-2">
+                            {canManage && isLive && i !== pinned && (
+                              <button onClick={() => pinProduct(i)} className="h-9 px-3 rounded-full border border-line text-[12px]">Pin</button>
+                            )}
+                            <button
+                              onClick={() => buy(it)}
+                              disabled={it.stock === 0}
+                              className="h-9 px-3 rounded-full border border-line text-[12.5px] disabled:opacity-40"
+                            >
+                              {x.live.addCart}
+                            </button>
+                            <button
+                              onClick={() => { setGripSheet(false); setOrderProduct(it); }}
+                              disabled={it.stock === 0}
+                              className="h-9 px-3.5 rounded-full border border-live text-live text-[12.5px] font-semibold flex items-center gap-1 disabled:opacity-40"
+                            >
+                              <ShoppingCart size={14} /> {it.stock === 0 ? x.common.soldOut : x.live.buy}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex-1 flex flex-col min-h-0">
+                  <div className="flex-1 overflow-y-auto divide-y divide-line">
+                    {cartLines.length === 0 && <p className="text-center text-stone text-sm py-16">{x.live.cartEmpty}</p>}
+                    {cartLines.map((l) => (
+                      <div key={l.key} className="flex gap-3 p-4 items-center">
+                        <img src={l.img} alt="" className="w-16 h-20 object-cover rounded-lg bg-sand shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[14px] truncate">{l.name}</p>
+                          {l.size && <p className="text-[12px] text-stone">{l.size}</p>}
+                          <p className="text-[15px] font-bold tabular-nums mt-0.5">{fmtPrice(l.price * l.qty)}</p>
+                        </div>
+                        <div className="flex items-center border border-line rounded-full">
+                          <button onClick={() => setQty(l.key, l.qty - 1)} className="w-8 h-8 flex items-center justify-center" aria-label="-"><Minus size={13} /></button>
+                          <span className="w-6 text-center text-[13px] tabular-nums">{l.qty}</span>
+                          <button onClick={() => setQty(l.key, l.qty + 1)} className="w-8 h-8 flex items-center justify-center" aria-label="+"><Plus size={13} /></button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {cartLines.length > 0 && (
+                    <div className="p-4 border-t border-line pb-[max(env(safe-area-inset-bottom),16px)]">
+                      <button
+                        onClick={() => { setGripSheet(false); setCartOpen(true); }}
+                        className="w-full h-12 rounded-xl bg-live text-ivory text-[15px] font-semibold"
+                      >
+                        {x.live.checkout} · {fmtPrice(cartTotal)}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {overlays}
       </div>
@@ -665,7 +824,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                 <button
                   onClick={enterFullscreen}
                   className="w-8 h-8 rounded-full bg-ink/40 backdrop-blur flex items-center justify-center text-ivory"
-                  aria-label="Бүтэн дэлгэц"
+                  aria-label={x.live.fullscreen}
                 >
                   <Maximize2 size={14} strokeWidth={1.5} />
                 </button>
@@ -697,7 +856,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
             <div className="absolute top-[4.5rem] inset-x-3 bg-gold/95 text-ink px-3 py-2 flex items-start gap-2 fade-up">
               <Pin size={12} className="shrink-0 mt-0.5" />
               <div className="flex-1 min-w-0">
-                <span className="text-[10px] font-semibold tracking-wide">{pinnedChat.userName === '__me__' ? (user?.name ?? 'Зочин') : pinnedChat.userName}</span>
+                <span className="text-[10px] font-semibold tracking-wide">{pinnedChat.userName === '__me__' ? (user?.name ?? x.live.guest) : pinnedChat.userName}</span>
                 <p className="text-[12px] leading-snug">{pinnedChat.text}</p>
               </div>
               {canManage && (
@@ -800,12 +959,12 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                   onClick={endLive}
                   className="flex items-center gap-1.5 h-9 px-4 border border-ink text-ink hover:bg-ink hover:text-ivory transition-colors text-[11px] tracking-widest uppercase"
                 >
-                  <Square size={12} /> Дуусгах
+                  <Square size={12} /> {x.live.end}
                 </button>
                 <button
                   onClick={deleteLive}
                   className="flex items-center gap-1.5 h-9 px-3 border border-live/40 text-live hover:bg-live hover:text-ivory transition-colors"
-                  title="Устгах"
+                  title={x.live.del}
                 >
                   <Trash2 size={14} strokeWidth={1.5} />
                 </button>
@@ -866,7 +1025,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
               <span className="text-xs text-stone tabular-nums">{items.length}</span>
             </div>
             {items.length === 0 ? (
-              <p className="text-sm text-stone py-8 text-center border border-dashed border-line">Бараа сонгоогүй байна</p>
+              <p className="text-sm text-stone py-8 text-center border border-dashed border-line">{x.live.noneSelected}</p>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                 {items.map((it, i) => {
@@ -880,7 +1039,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                       {canManage && isLive && !isCurrent && (
                         <button
                           onClick={() => pinProduct(i)}
-                          title="Одоо үзүүлэх"
+                          title={x.live.showNow}
                           className="absolute top-2 left-2 z-10 bg-ink/70 text-ivory text-[9px] tracking-widest uppercase px-2 py-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
                         >
                           Pin
@@ -901,7 +1060,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                           {lp && isLive && <span className="text-[11px] text-mute line-through">{fmtPrice(it.price)}</span>}
                         </div>
                         {it.stock > 0 && it.stock <= 5 && (
-                          <p className="text-[10px] text-live mb-2">Үлдэгдэл {it.stock}ш</p>
+                          <p className="text-[10px] text-live mb-2">{x.live.stockPcs(it.stock)}</p>
                         )}
                         <div className="flex gap-1.5">
                           <button

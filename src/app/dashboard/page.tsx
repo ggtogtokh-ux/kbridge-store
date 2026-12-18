@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import {
   BarChart2, Package, Radio, TrendingUp, Store as StoreIcon,
   Plus, Trash2, Play, Square, Eye,
@@ -12,6 +13,7 @@ import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/auth';
 import { fmtPrice } from '@/lib/catalog';
 import { useI18n } from '@/lib/i18n';
+import { useT } from '@/lib/tx';
 import {
   fetchMyStore, fetchAllStores, fetchStoreProducts, fetchStoreOrders, fetchAllOrders,
   insertProduct, deleteProduct, updateProduct, updateOrderStatus,
@@ -36,6 +38,8 @@ export default function DashboardPage() {
   const router = useRouter();
   const { d } = useI18n();
   const t = d.dashboard;
+  const x = useT();
+  const D = x.dash;
   const [tab, setTab] = useState<Tab>('overview');
   const [modal, setModal] = useState<'store' | 'product' | 'live' | null>(null);
   const [editingProduct, setEditingProduct] = useState<DbProduct | null>(null);
@@ -127,10 +131,10 @@ export default function DashboardPage() {
   const liveLive = dbSessions.filter(s => s.status === 'live').length;
 
   const realStats = [
-    { label: 'Энэ сарын орлого', value: fmtPrice(monthRevenue), delta: `${monthOrders.length} захиалга`, up: true, sub: 'энэ сар' },
-    { label: 'Нийт дэлгүүр', value: String(isAdmin ? allStores.length : (myStore ? 1 : 0)), delta: 'бүртгэлтэй', up: true, sub: 'идэвхтэй' },
-    { label: 'Одоо лайв', value: String(liveLive), delta: `${dbSessions.length} нийт`, up: liveLive > 0, sub: 'шууд' },
-    { label: 'Нийт бараа', value: String(myProducts.length), delta: `${myOrders.length} захиалга`, up: true, sub: 'нийт' },
+    { label: D.revMonth, value: fmtPrice(monthRevenue), delta: D.ordersN(monthOrders.length), up: true, sub: D.thisMonth },
+    { label: D.totalStores, value: String(isAdmin ? allStores.length : (myStore ? 1 : 0)), delta: D.registered, up: true, sub: D.active },
+    { label: D.liveNow, value: String(liveLive), delta: D.totalN(dbSessions.length), up: liveLive > 0, sub: D.live },
+    { label: D.totalProducts, value: String(myProducts.length), delta: D.ordersN(myOrders.length), up: true, sub: D.total },
   ];
 
   const tabs: [Tab, React.ReactNode, string][] = [
@@ -153,6 +157,9 @@ export default function DashboardPage() {
             <h1 className="display text-[36px]">Dashboard</h1>
           </div>
           <div className="flex flex-wrap gap-3">
+            <Link href="/seller/store" className="btn btn-line h-10 px-5 text-xs flex items-center gap-2">
+              <StoreIcon size={14} /> {x.store.settings}
+            </Link>
             {isAdmin && (
               <button onClick={() => setModal('store')} className="btn btn-line h-10 px-5 text-xs flex items-center gap-2">
                 <StoreIcon size={14} /> {t.addStore}
@@ -256,7 +263,7 @@ export default function DashboardPage() {
             </div>
             {allStores.length === 0 ? (
               <div className="border border-dashed border-line py-16 text-center text-stone text-sm">
-                Дэлгүүр байхгүй байна. Дээрх товчоор нэмнэ үү.
+                {D.noStores}
               </div>
             ) : (
               <div className="grid md:grid-cols-2 gap-5">
@@ -288,7 +295,7 @@ export default function DashboardPage() {
                       </div>
                     </div>
                     <div className="border-t border-line pt-4">
-                      <p className="text-xs text-stone">{new Date(s.created_at).toLocaleDateString('mn-MN')}-д үүсгэсэн</p>
+                      <p className="text-xs text-stone">{D.createdAt(new Date(s.created_at).toLocaleDateString())}</p>
                     </div>
                   </div>
                 ))}
@@ -308,7 +315,7 @@ export default function DashboardPage() {
             </div>
             {myProducts.length === 0 ? (
               <div className="border border-dashed border-line py-16 text-center text-stone text-sm">
-                Бараа байхгүй байна. Дээрх товчоор нэмнэ үү.
+                {D.noProducts}
               </div>
             ) : (
               <div className="border-y border-line divide-y divide-line">
@@ -321,7 +328,7 @@ export default function DashboardPage() {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm truncate">{p.name}</p>
                       {p.name_ko && <p className="text-xs text-stone mt-0.5">{p.name_ko}</p>}
-                      <p className="text-xs text-stone mt-0.5">{t.stock(p.stock)} {p.free_shipping && '· Үнэгүй хүргэлт'}</p>
+                      <p className="text-xs text-stone mt-0.5">{t.stock(p.stock)} {p.free_shipping && `· ${D.freeShip}`}</p>
                     </div>
                     <div className="text-right shrink-0">
                       <p className="text-sm tabular-nums">{fmtPrice(p.price)}</p>
@@ -379,7 +386,7 @@ export default function DashboardPage() {
                             )}
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <a href={`/live/${s.id}`} target="_blank" rel="noopener noreferrer" className="p-2 text-stone hover:text-ink transition-colors" title="Харах">
+                            <a href={`/live/${s.id}`} target="_blank" rel="noopener noreferrer" className="p-2 text-stone hover:text-ink transition-colors" title={D.view}>
                               <Eye size={15} strokeWidth={1.5} />
                             </a>
                             {isLive && (
@@ -411,10 +418,10 @@ export default function DashboardPage() {
             {dbSessions.length === 0 && (
               <div className="border border-dashed border-line py-20 text-center">
                 <Radio size={32} strokeWidth={1} className="mx-auto mb-4 text-mute" />
-                <p className="text-sm text-stone mb-2">Одоогоор лайв бүртгэлгүй байна</p>
-                <p className="text-xs text-mute mb-6">Дээрх товчоор лайв эхлүүлж, YouTube/OBS-тэй холбоно уу</p>
+                <p className="text-sm text-stone mb-2">{D.noLives}</p>
+                <p className="text-xs text-mute mb-6">{D.noLivesSub}</p>
                 <button onClick={() => setModal('live')} className="btn btn-ink h-10 px-6 text-xs flex items-center gap-2 mx-auto">
-                  <Play size={13} /> Лайв эхлүүлэх
+                  <Play size={13} /> {D.startLive}
                 </button>
               </div>
             )}
@@ -445,7 +452,8 @@ function OrdersTab({ myOrders, statusCls, t, updateOrderStatus, loadStoreData }:
 }) {
   const [filter, setFilter] = useState<DbOrder['status'] | 'all'>('all');
   const statusKeys: (DbOrder['status'] | 'all')[] = ['all', 'pending', 'confirmed', 'shipping', 'delivered', 'cancelled'];
-  const statusMnMap: Record<string, string> = { all: 'Бүгд', pending: 'Хүлээгдэж байна', confirmed: 'Баталгаажсан', shipping: 'Хүргэгдэж байна', delivered: 'Хүлээн авсан', cancelled: 'Цуцлагдсан' };
+  const D = useT().dash;
+  const statusMnMap: Record<string, string> = D.status;
 
   const filtered = filter === 'all' ? myOrders : myOrders.filter(o => o.status === filter);
   const counts: Record<string, number> = { all: myOrders.length };
@@ -466,7 +474,7 @@ function OrdersTab({ myOrders, statusCls, t, updateOrderStatus, loadStoreData }:
       </div>
       {filtered.length === 0 ? (
         <div className="border border-dashed border-line py-16 text-center text-stone text-sm">
-          Захиалга байхгүй байна.
+          {D.noOrders}
         </div>
       ) : (
         <div className="border-t border-line">
@@ -475,12 +483,12 @@ function OrdersTab({ myOrders, statusCls, t, updateOrderStatus, loadStoreData }:
                     <div className="flex items-start gap-4">
                       <div className="flex-1 min-w-0 space-y-1">
                         {o.product_name ? (
-                          <p className="text-sm font-medium">{o.product_name} <span className="text-stone font-normal">· {o.quantity}ш</span></p>
+                          <p className="text-sm font-medium">{o.product_name} <span className="text-stone font-normal">· ×{o.quantity}</span></p>
                         ) : (
-                          <p className="text-sm text-mute italic">Бараа мэдээлэл байхгүй</p>
+                          <p className="text-sm text-mute italic">{D.noProductInfo}</p>
                         )}
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-stone">
-                          <span>{o.customer_name ?? 'Нэргүй'}</span>
+                          <span>{o.customer_name ?? D.noName}</span>
                           {o.buyer_email && <span className="text-mute">{o.buyer_email}</span>}
                           {o.phone && <span>{o.phone}</span>}
                           <span className="text-mute">{new Date(o.created_at).toLocaleDateString('mn-MN')}</span>
@@ -540,6 +548,7 @@ const textareaCls = 'w-full border border-line focus:border-ink outline-none px-
 
 /* ── Store modal ── */
 function StoreModal({ onClose, userId, onSaved, editStore }: { onClose: () => void; userId: string; onSaved: () => void; editStore?: Store }) {
+  const D = useT().dash;
   const isEdit = Boolean(editStore);
   const [name, setName] = useState(editStore?.name ?? '');
   const [nameKo, setNameKo] = useState(editStore?.name_ko ?? '');
@@ -565,37 +574,30 @@ function StoreModal({ onClose, userId, onSaved, editStore }: { onClose: () => vo
   }
 
   return (
-    <ModalShell title={isEdit ? 'Дэлгүүр засах' : 'Дэлгүүр нэмэх'} onClose={onClose}>
+    <ModalShell title={isEdit ? D.editStore : D.addStore} onClose={onClose}>
       <form className="p-6 space-y-4" onSubmit={handleSubmit}>
         <div className="grid grid-cols-2 gap-4">
-          <Field label="Дэлгүүрийн нэр (МН)"><input required value={name} onChange={e => setName(e.target.value)} placeholder="SneakersMN" className={inputCls} /></Field>
-          <Field label="Дэлгүүрийн нэр (КО)"><input value={nameKo} onChange={e => setNameKo(e.target.value)} placeholder="스니커즈MN" className={inputCls} /></Field>
-          <Field label="Ангилал">
+          <Field label={D.storeNameMn}><input required value={name} onChange={e => setName(e.target.value)} placeholder="SneakersMN" className={inputCls} /></Field>
+          <Field label={D.storeNameKo}><input value={nameKo} onChange={e => setNameKo(e.target.value)} placeholder="스니커즈MN" className={inputCls} /></Field>
+          <Field label={D.category}>
             <input
               value={category}
               onChange={e => setCategory(e.target.value)}
               list="category-options"
-              placeholder="Хувцас, Гутал..."
+              placeholder={D.categoryPh}
               className={inputCls}
             />
             <datalist id="category-options">
-              <option value="Хувцас" />
-              <option value="Гутал" />
-              <option value="Аксессуар" />
-              <option value="Гоо сайхан" />
-              <option value="Гэр ахуй" />
-              <option value="Цүнх" />
-              <option value="Спорт" />
-              <option value="Хүүхдийн хувцас" />
+              {D.cats.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </datalist>
           </Field>
         </div>
-        <Field label="Тайлбар (заавал биш)">
-          <textarea rows={2} value={description} onChange={e => setDescription(e.target.value)} placeholder="Дэлгүүрийн товч тайлбар..." className={textareaCls} />
+        <Field label={D.descOpt}>
+          <textarea rows={2} value={description} onChange={e => setDescription(e.target.value)} placeholder={D.storeDescPh} className={textareaCls} />
         </Field>
         {err && <p className="text-xs text-live">{err}</p>}
         <button type="submit" disabled={saving || !name} className="btn btn-ink w-full h-11 text-xs flex items-center justify-center gap-2 disabled:opacity-50">
-          {saving ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" /> : isEdit ? 'Хадгалах' : 'Дэлгүүр нэмэх'}
+          {saving ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" /> : isEdit ? D.save : D.addStore}
         </button>
       </form>
     </ModalShell>
@@ -604,6 +606,7 @@ function StoreModal({ onClose, userId, onSaved, editStore }: { onClose: () => vo
 
 /* ── Product modal ── */
 function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () => void; storeId: string | null; onSaved: () => void; editProduct?: DbProduct }) {
+  const D = useT().dash;
   const isEdit = Boolean(editProduct);
   const [name, setName] = useState(editProduct?.name ?? '');
   const [nameKo, setNameKo] = useState(editProduct?.name_ko ?? '');
@@ -641,15 +644,15 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!isEdit && !storeId) { setErr('Эхлээд дэлгүүр үүсгэнэ үү.'); return; }
+    if (!isEdit && !storeId) { setErr(D.createStoreFirst); return; }
     if (!name || !price) return;
     setSaving(true); setErr('');
 
     const urls: string[] = [];
     for (let i = 0; i < imgFiles.length; i++) {
-      setUploadProgress(`Зураг ${i + 1}/${imgFiles.length} оруулж байна...`);
+      setUploadProgress(D.uploadingImg(i + 1, imgFiles.length));
       const url = await uploadImage(imgFiles[i].file);
-      if (!url) { setErr(`${i + 1}-р зураг оруулахад алдаа гарлаа.`); setSaving(false); return; }
+      if (!url) { setErr(D.imgFail(i + 1)); setSaving(false); return; }
       urls.push(url);
     }
     setUploadProgress('');
@@ -663,7 +666,7 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
         description: description || null, free_shipping: freeShipping,
       });
       setSaving(false);
-      if (!ok) { setErr('Хадгалахад алдаа гарлаа.'); return; }
+      if (!ok) { setErr(D.saveFail); return; }
     } else {
       const result = await insertProduct({
         store_id: storeId!,
@@ -674,20 +677,20 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
         description: description || null, free_shipping: freeShipping,
       });
       setSaving(false);
-      if (!result) { setErr('Хадгалахад алдаа гарлаа.'); return; }
+      if (!result) { setErr(D.saveFail); return; }
     }
     onSaved();
     onClose();
   }
 
   return (
-    <ModalShell title={isEdit ? 'Бараа засах' : 'Бараа нэмэх'} onClose={onClose}>
+    <ModalShell title={isEdit ? D.editProduct : D.addProduct} onClose={onClose}>
       <form className="p-6 space-y-4" onSubmit={handleSubmit}>
-        <Field label={`Зургууд (${imgFiles.length})`}>
+        <Field label={D.images(imgFiles.length)}>
           {isEdit && editProduct?.img_url && imgFiles.length === 0 && (
             <div className="mb-2 flex gap-2 items-center">
               <img src={editProduct.img_url} alt="" className="w-16 h-20 object-cover bg-sand" />
-              <p className="text-xs text-stone">Одоогийн зураг. Шинэ зураг оруулбал солигдоно.</p>
+              <p className="text-xs text-stone">{D.currentImg}</p>
             </div>
           )}
           <div className="grid grid-cols-3 gap-2">
@@ -695,7 +698,7 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
               <div key={i} className="relative aspect-square bg-sand overflow-hidden group">
                 <img src={item.preview} alt="" className="w-full h-full object-cover" />
                 {i === 0 && (
-                  <span className="absolute top-1 left-1 bg-gold text-ink text-[9px] px-1.5 py-0.5 font-semibold">ҮНДСЭН</span>
+                  <span className="absolute top-1 left-1 bg-gold text-ink text-[9px] px-1.5 py-0.5 font-semibold">{D.main}</span>
                 )}
                 <button
                   type="button"
@@ -708,43 +711,37 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
             ))}
             <label className="aspect-square border-2 border-dashed border-line hover:border-ink cursor-pointer flex flex-col items-center justify-center gap-1 text-stone transition-colors">
               <Upload size={18} strokeWidth={1.25} />
-              <span className="text-[10px]">Нэмэх</span>
+              <span className="text-[10px]">{D.add}</span>
               <input type="file" accept="image/*" multiple onChange={handleFileChange} className="sr-only" />
             </label>
           </div>
-          <p className="text-[10px] text-mute mt-1">Эхний зураг үндсэн зураг болно. Олон зураг нэгэн зэрэг сонгож болно.</p>
+          <p className="text-[10px] text-mute mt-1">{D.imgHint}</p>
         </Field>
         <div className="grid grid-cols-2 gap-4">
-          <Field label="Нэр (МН)"><input required value={name} onChange={e => setName(e.target.value)} placeholder="20번 백조패딩" className={inputCls} /></Field>
-          <Field label="Нэр (КО)"><input value={nameKo} onChange={e => setNameKo(e.target.value)} placeholder="백조패딩" className={inputCls} /></Field>
-          <Field label="Ангилал">
+          <Field label={D.nameMn}><input required value={name} onChange={e => setName(e.target.value)} placeholder="20번 백조패딩" className={inputCls} /></Field>
+          <Field label={D.nameKo}><input value={nameKo} onChange={e => setNameKo(e.target.value)} placeholder="백조패딩" className={inputCls} /></Field>
+          <Field label={D.category}>
             <select value={category} onChange={e => setCategory(e.target.value)} className={inputCls + ' appearance-none cursor-pointer'}>
-              <option value="Хувцас">Хувцас</option>
-              <option value="Гутал">Гутал</option>
-              <option value="Аксессуар">Аксессуар</option>
-              <option value="Гоо сайхан">Гоо сайхан</option>
-              <option value="Гэр ахуй">Гэр ахуй</option>
-              <option value="Цүнх">Цүнх</option>
-              <option value="Спорт">Спорт</option>
+              {D.cats.filter(([v]) => v !== 'Хүүхдийн хувцас').map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </Field>
-          <Field label="Үнэ (₮)"><input type="number" required value={price} onChange={e => setPrice(e.target.value)} placeholder="224000" className={inputCls} /></Field>
-          <Field label="Хуучин үнэ (₮)"><input type="number" value={origPrice} onChange={e => setOrigPrice(e.target.value)} placeholder="280000" className={inputCls} /></Field>
-          <Field label="Нөөц (ширхэг)"><input type="number" value={stock} onChange={e => setStock(e.target.value)} placeholder="20" className={inputCls} /></Field>
-          <Field label="Хүргэлт">
+          <Field label={D.price}><input type="number" required value={price} onChange={e => setPrice(e.target.value)} placeholder="224000" className={inputCls} /></Field>
+          <Field label={D.origPrice}><input type="number" value={origPrice} onChange={e => setOrigPrice(e.target.value)} placeholder="280000" className={inputCls} /></Field>
+          <Field label={D.stock}><input type="number" value={stock} onChange={e => setStock(e.target.value)} placeholder="20" className={inputCls} /></Field>
+          <Field label={D.shipping}>
             <label className="flex items-center gap-2 h-10 cursor-pointer">
               <input type="checkbox" checked={freeShipping} onChange={e => setFreeShipping(e.target.checked)} className="w-4 h-4" />
-              <span className="text-sm">Үнэгүй хүргэлт</span>
+              <span className="text-sm">{D.freeShip}</span>
             </label>
           </Field>
         </div>
-        <Field label="Тайлбар"><textarea rows={2} value={description} onChange={e => setDescription(e.target.value)} placeholder="Бараагийн тайлбар..." className={textareaCls} /></Field>
-        {!storeId && <p className="text-xs text-live">Дэлгүүр байхгүй байна. Эхлээд дэлгүүр нэмнэ үү.</p>}
+        <Field label={D.desc}><textarea rows={2} value={description} onChange={e => setDescription(e.target.value)} placeholder={D.productDescPh} className={textareaCls} /></Field>
+        {!storeId && <p className="text-xs text-live">{D.needStore}</p>}
         {err && <p className="text-xs text-live">{err}</p>}
         <button type="submit" disabled={saving || !name || !price || (!isEdit && !storeId)} className="btn btn-ink w-full h-11 text-xs flex items-center justify-center gap-2 disabled:opacity-50">
           {saving
-            ? <><span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" /> {uploadProgress || 'Хадгалж байна...'}</>
-            : isEdit ? 'Хадгалах' : 'Бараа нэмэх'
+            ? <><span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" /> {uploadProgress || D.saving}</>
+            : isEdit ? D.save : D.addProduct
           }
         </button>
       </form>
@@ -762,6 +759,7 @@ async function authHeaders(): Promise<Record<string, string>> {
 
 /* ── Live modal ── */
 function LiveModal({ onClose, products, onStart }: { onClose: () => void; products: DbProduct[]; onStart: () => void }) {
+  const D = useT().dash;
   const { d } = useI18n();
   const lm = d.dashboard.liveModal;
 
@@ -817,7 +815,7 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
           headers: await authHeaders(),
           body: JSON.stringify({ title, titleKo, productIds: selectedProductIds }),
         });
-        if (!res.ok) { const { error: e } = await res.json(); throw new Error(e ?? 'Алдаа'); }
+        if (!res.ok) { const { error: e } = await res.json(); throw new Error(e ?? D.err); }
         const data = await res.json();
         setLiveId(data.sessionId);
         setCfInputId(data.cfInputId ?? '');
@@ -835,10 +833,10 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
         setStep('streaming');
         onStart();
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Алдаа гарлаа');
+        setError(e instanceof Error ? e.message : D.err);
       }
     } else {
-      if (!supabase) { setError('Supabase холболт байхгүй'); setLoading(false); return; }
+      if (!supabase) { setError(D.noSupabase); setLoading(false); return; }
       const { data, error: dbErr } = await supabase
         .from('live_sessions')
         .insert({ title, title_ko: titleKo || null, status: 'live', stream_url: externalUrl || null, product_ids: selectedProductIds })
@@ -880,48 +878,48 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
   }
 
   return (
-    <ModalShell title={step === 'setup' ? 'Лайв тохиргоо' : '🔴 Лайв явагдаж байна'} onClose={step === 'streaming' ? handleEnd : onClose}>
+    <ModalShell title={step === 'setup' ? D.liveSetup : D.liveRunning} onClose={step === 'streaming' ? handleEnd : onClose}>
       {step === 'setup' ? (
         <div className="p-6 space-y-5">
           {/* Source toggle */}
           <div>
-            <p className="eyebrow mb-2">Лайвын эх үүсвэр</p>
+            <p className="eyebrow mb-2">{D.source}</p>
             <div className="grid grid-cols-2 gap-2">
               {(['browser', 'external'] as Source[]).map(s => (
                 <button key={s} onClick={() => setSource(s)}
                   className={`py-3 px-4 border text-xs tracking-widest uppercase transition-colors ${source === s ? 'border-ink bg-ink text-ivory' : 'border-line text-stone hover:border-ink hover:text-ink'}`}
                 >
-                  {s === 'browser' ? '🎥 Вэбсайтаас' : '📡 Гадны (YouTube/FB)'}
+                  {s === 'browser' ? D.fromWeb : D.external}
                 </button>
               ))}
             </div>
             <p className="text-[11px] text-stone mt-2">
               {source === 'browser'
-                ? 'Камераа ашиглан вэбсайтаасаа шууд лайв хийнэ. YouTube/Facebook руу нэгэн зэрэг дамжуулж болно.'
-                : 'YouTube, Facebook, OBS-р лайв хийгээд тэр лайвын линкийг оруулна.'}
+                ? D.fromWebSub
+                : D.externalSub}
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Гарчиг (МН)">
-              <input required value={title} onChange={e => setTitle(e.target.value)} placeholder="Снийкерс лайв" className={inputCls} />
+            <Field label={D.titleMn}>
+              <input required value={title} onChange={e => setTitle(e.target.value)} placeholder={D.titlePh} className={inputCls} />
             </Field>
-            <Field label="Гарчиг (КО)">
+            <Field label={D.titleKo}>
               <input value={titleKo} onChange={e => setTitleKo(e.target.value)} placeholder="스니커즈 라이브" className={inputCls} />
             </Field>
           </div>
 
           {source === 'external' && (
-            <Field label="Stream URL (заавал биш)">
+            <Field label={D.streamUrl}>
               <input value={externalUrl} onChange={e => setExternalUrl(e.target.value)}
-                placeholder="https://www.youtube.com/watch?v=... эсвэл facebook.com/..." className={inputCls} />
-              <p className="text-[11px] text-stone mt-1">Лайв эхэлсний дараа URL-г оруулж болно.</p>
+                placeholder={D.streamUrlPh} className={inputCls} />
+              <p className="text-[11px] text-stone mt-1">{D.streamUrlHint}</p>
             </Field>
           )}
 
           {source === 'browser' && (
             <div>
-              <p className="eyebrow mb-2">Нэгэн зэрэг дамжуулах платформ</p>
+              <p className="eyebrow mb-2">{D.simulcast}</p>
               <div className="flex gap-2">
                 <select value={simPlatform} onChange={e => setSimPlatform(e.target.value)}
                   className="border border-line outline-none px-2 h-9 text-xs bg-transparent appearance-none">
@@ -934,7 +932,7 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
                   placeholder="Stream key..." className="flex-1 border border-line focus:border-ink outline-none px-3 h-9 text-xs bg-transparent" />
                 <button type="button" onClick={addSimEntry} disabled={!simKey.trim()}
                   className="border border-line h-9 px-3 text-xs hover:border-ink transition-colors disabled:opacity-40">
-                  + Нэмэх
+                  + {D.add}
                 </button>
               </div>
               {simEntries.length > 0 && (
@@ -948,14 +946,14 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
                   ))}
                 </div>
               )}
-              <p className="text-[11px] text-mute mt-1.5">YouTube/Facebook/TikTok-ийн Stream key-г тухайн платформын Live Studio-с авна.</p>
-              <p className="text-[11px] text-live/80 mt-1">⚠ Нэгэн зэрэг дамжуулалт зөвхөн OBS (RTMPS)-ээр лайв хийхэд ажиллана. Вэб камераас (WebRTC) хийх үед YouTube/FB руу дамжихгүй — Cloudflare-ийн хязгаарлалт.</p>
+              <p className="text-[11px] text-mute mt-1.5">{D.simHint}</p>
+              <p className="text-[11px] text-live/80 mt-1">{D.simWarn}</p>
             </div>
           )}
 
           <Field label={lm.productsLabel}>
             <div className="border border-line p-3 max-h-44 overflow-y-auto space-y-2 mt-1.5">
-              {products.length === 0 && <p className="text-xs text-stone py-2">Бараа байхгүй. Эхлээд бараа нэмнэ үү.</p>}
+              {products.length === 0 && <p className="text-xs text-stone py-2">{D.noProductsFirst}</p>}
               {products.map(p => (
                 <label key={p.id} className="flex items-center gap-3 cursor-pointer">
                   <input type="checkbox" checked={selectedProductIds.includes(p.id)}
@@ -975,7 +973,7 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
             className="btn btn-ink w-full h-11 text-xs flex items-center justify-center gap-2 disabled:opacity-50">
             {loading
               ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" />
-              : <><span className="w-1.5 h-1.5 rounded-full bg-live" /> Лайв эхлүүлэх</>}
+              : <><span className="w-1.5 h-1.5 rounded-full bg-live" /> {D.startLive}</>}
           </button>
         </div>
       ) : (
@@ -985,7 +983,7 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
             <div className="flex-1">
               <p className="text-sm font-medium">{title}</p>
               <p className="text-xs text-stone mt-0.5">
-                {source === 'browser' ? 'Cloudflare Stream дамжуулж байна' : 'Лайв бүртгэгдлээ'}
+                {source === 'browser' ? D.cfStreaming : D.registeredLive}
               </p>
             </div>
             {simEntries.length > 0 && (
@@ -999,11 +997,11 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
 
           {source === 'browser' && whipUrl && (
             <div>
-              <p className="eyebrow mb-2">Камераас лайв хийх</p>
+              <p className="eyebrow mb-2">{D.camLive}</p>
               <BrowserStreamer whipUrl={whipUrl} />
               {rtmpsKey && (
                 <details className="mt-3">
-                  <summary className="text-xs text-stone cursor-pointer hover:text-ink">OBS-р холбох (нэмэлт)</summary>
+                  <summary className="text-xs text-stone cursor-pointer hover:text-ink">{D.obsOpt}</summary>
                   <div className="mt-2 p-3 bg-sand space-y-2 text-xs">
                     <div><p className="text-mute mb-0.5">RTMP URL</p><code className="text-ink break-all">{rtmpsUrl}</code></div>
                     <div><p className="text-mute mb-0.5">Stream Key</p><code className="text-ink break-all">{rtmpsKey}</code></div>
@@ -1015,15 +1013,15 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
 
           {source === 'external' && (
             <div className="bg-sand p-4 text-xs space-y-1.5">
-              <p className="font-medium">YouTube/Facebook дээр лайв эхлүүлсний дараа:</p>
-              <p className="text-stone">1. Тухайн видеоны URL-г хуулж авна</p>
-              <p className="text-stone">2. Dashboard → Live хэсгийн ✏️ дарж URL оруулна</p>
-              <p className="text-stone">3. Viewer-үүд KBridge дотор лайв үзэж, бараа захиалах боломжтой болно</p>
+              <p className="font-medium">{D.after}</p>
+              <p className="text-stone">{D.step1}</p>
+              <p className="text-stone">{D.step2}</p>
+              <p className="text-stone">{D.step3}</p>
             </div>
           )}
 
           <div>
-            <p className="eyebrow mb-2">Лайвын холбоос</p>
+            <p className="eyebrow mb-2">{D.link}</p>
             <div className="flex items-center gap-2 border border-line p-2.5 bg-sand">
               <code className="text-xs flex-1 truncate">{watchUrl}</code>
               <button onClick={() => { navigator.clipboard.writeText(watchUrl); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
@@ -1031,17 +1029,17 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
                 {copied ? <Check size={12} className="text-emerald-600" /> : 'Copy'}
               </button>
             </div>
-            <p className="text-xs text-stone mt-1.5">Энэ линкийг Facebook/Instagram-д нийтэлж, viewer-ийн сагсанд захиалга авна.</p>
+            <p className="text-xs text-stone mt-1.5">{D.linkHint}</p>
           </div>
 
           <div className="flex gap-3">
             <a href={`/live/${liveId}`} target="_blank" rel="noopener noreferrer"
               className="btn btn-line flex-1 h-10 text-xs flex items-center justify-center gap-1.5">
-              <Eye size={13} /> Харах
+              <Eye size={13} /> {D.view}
             </a>
             <button onClick={handleEnd}
               className="btn btn-ink flex-1 h-10 text-xs flex items-center justify-center gap-1.5 bg-live border-live hover:bg-live/80">
-              <Square size={13} /> Дуусгах
+              <Square size={13} /> {D.end}
             </button>
           </div>
         </div>

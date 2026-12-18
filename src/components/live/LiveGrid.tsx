@@ -8,16 +8,13 @@ import { loadLiveItems } from '@/lib/liveItems';
 import { isWhepUrl } from '@/lib/whep';
 import { useI18n } from '@/lib/i18n';
 import { WhepPreview } from '@/components/ui/LiveCard';
+import { useFollow } from '@/lib/follows';
+import { useT } from '@/lib/tx';
 
-const FOLLOW_KEY = 'kbridge-follow';
-function readFollows(): string[] {
-  try { return JSON.parse(localStorage.getItem(FOLLOW_KEY) ?? '[]'); } catch { return []; }
-}
-
-function GridCard({ live, items, hot, followed, onFollow }: {
-  live: LiveSession; items: Product[]; hot: boolean; followed: boolean; onFollow: () => void;
-}) {
+function GridCard({ live, items, hot }: { live: LiveSession; items: Product[]; hot: boolean }) {
   const { pick } = useI18n();
+  const x = useT();
+  const follow = useFollow(live.storeId);
   const whep = live.status === 'live' && isWhepUrl(live.streamUrl) ? live.streamUrl : null;
   const p = items[0];
   const lp = p ? live.livePrices?.[p.id] : undefined;
@@ -42,7 +39,7 @@ function GridCard({ live, items, hot, followed, onFollow }: {
 
         {hot ? (
           <span className="absolute top-2 left-2 flex items-center gap-1 text-[11.5px] font-semibold text-ivory drop-shadow">
-            <TrendingUp size={13} className="text-live" /> Одоо эрэлттэй
+            <TrendingUp size={13} className="text-live" /> {x.live.hot}
           </span>
         ) : (
           <span className="absolute top-2 right-2 flex items-center gap-1 text-[11px] text-ivory tabular-nums drop-shadow">
@@ -58,12 +55,14 @@ function GridCard({ live, items, hot, followed, onFollow }: {
             )}
           </span>
           <span className="flex-1 min-w-0 text-[12.5px] font-semibold text-ivory truncate drop-shadow">{live.host}</span>
-          <button
-            onClick={(e) => { e.preventDefault(); onFollow(); }}
-            className={`shrink-0 h-7 px-2.5 rounded-full text-[11px] font-semibold border backdrop-blur-sm transition-colors ${followed ? 'bg-ivory text-ink border-ivory' : 'bg-black/25 text-ivory border-ivory/60'}`}
-          >
-            {followed ? 'Дагасан' : 'Дагах'}
-          </button>
+          {follow.canFollow && (
+            <button
+              onClick={(e) => { e.preventDefault(); follow.toggle(); }}
+              className={`shrink-0 h-7 px-2.5 rounded-full text-[11px] font-semibold border backdrop-blur-sm transition-colors ${follow.following ? 'bg-ivory text-ink border-ivory' : 'bg-black/25 text-ivory border-ivory/60'}`}
+            >
+              {follow.following ? x.live.following : x.live.follow}
+            </button>
+          )}
         </div>
       </Link>
 
@@ -73,7 +72,7 @@ function GridCard({ live, items, hot, followed, onFollow }: {
         {p && (
           <p className="mt-0.5 flex items-center gap-1.5">
             <span className="text-[14px] font-bold text-ivory tabular-nums">{fmtPrice(price)}</span>
-            {sale && <span className="text-[10px] font-semibold text-live border border-live rounded px-1 leading-4">Хямдрал</span>}
+            {sale && <span className="text-[10px] font-semibold text-live border border-live rounded px-1 leading-4">{x.live.sale}</span>}
           </p>
         )}
       </Link>
@@ -84,12 +83,9 @@ function GridCard({ live, items, hot, followed, onFollow }: {
 /** Dark 2-column live grid with category tabs (mobile-first, 4 columns on desktop). */
 export default function LiveGrid({ lives }: { lives: LiveSession[] }) {
   const { pick } = useI18n();
+  const x = useT();
   const [tab, setTab] = useState<'all' | 'rank' | Category>('all');
   const [items, setItems] = useState<Record<string, Product[]>>({});
-  const [follows, setFollows] = useState<string[]>([]);
-
-  useEffect(() => { setFollows(readFollows()); }, []); // eslint-disable-line react-hooks/set-state-in-effect
-
   const key = lives.map((l) => l.id).join(',');
   useEffect(() => {
     let alive = true;
@@ -97,14 +93,6 @@ export default function LiveGrid({ lives }: { lives: LiveSession[] }) {
       .then((pairs) => { if (alive) setItems(Object.fromEntries(pairs)); });
     return () => { alive = false; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const toggleFollow = (host: string) => {
-    setFollows((f) => {
-      const next = f.includes(host) ? f.filter((x) => x !== host) : [...f, host];
-      try { localStorage.setItem(FOLLOW_KEY, JSON.stringify(next)); } catch { /* ignore */ }
-      return next;
-    });
-  };
 
   const byViewers = useMemo(() => [...lives].sort((a, b) => b.viewers - a.viewers), [lives]);
   const hotIds = useMemo(() => new Set(byViewers.filter((l) => l.viewers > 0).slice(0, 2).map((l) => l.id)), [byViewers]);
@@ -116,8 +104,8 @@ export default function LiveGrid({ lives }: { lives: LiveSession[] }) {
   }, [tab, lives, byViewers, items]);
 
   const tabs: { key: 'all' | 'rank' | Category; label: string }[] = [
-    { key: 'all', label: 'Бүгд' },
-    { key: 'rank', label: '🏅 Эрэмбэ' },
+    { key: 'all', label: x.common.all },
+    { key: 'rank', label: x.live.rank },
     ...categories.filter((c) => c.key !== 'all').map((c) => ({ key: c.key as Category, label: pick(c.label) })),
   ];
 
@@ -139,8 +127,8 @@ export default function LiveGrid({ lives }: { lives: LiveSession[] }) {
 
       {shown.length === 0 ? (
         <div className="py-24 text-center">
-          <p className="text-ivory/70 text-[15px]">Одоогоор шууд нэвтрүүлэг алга байна</p>
-          <p className="text-ivory/40 text-[13px] mt-1">Шинэ лайв эхлэхэд энд харагдана</p>
+          <p className="text-ivory/70 text-[15px]">{x.live.noLive}</p>
+          <p className="text-ivory/40 text-[13px] mt-1">{x.live.noLiveSub}</p>
         </div>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-2.5 gap-y-6 mt-3">
@@ -150,8 +138,6 @@ export default function LiveGrid({ lives }: { lives: LiveSession[] }) {
               live={l}
               items={items[l.id] ?? []}
               hot={hotIds.has(l.id)}
-              followed={follows.includes(l.host)}
-              onFollow={() => toggleFollow(l.host)}
             />
           ))}
         </div>

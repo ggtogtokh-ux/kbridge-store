@@ -7,6 +7,7 @@ import { dbToProduct } from '@/lib/productUtils';
 import LiveRoom from '@/components/live/LiveRoom';
 import LiveFeed from '@/components/live/LiveFeed';
 import { supabase } from '@/lib/auth';
+import { mapLiveRow, withHosts } from '@/lib/liveSessions';
 
 /** Phones / small tablets get the full-screen vertical feed. */
 function useIsPhone() {
@@ -52,17 +53,7 @@ export default function LiveClient({ id }: { id: string }) {
     supabase.from('live_sessions').select('*').eq('id', id).single().then(async ({ data }) => {
       if (!data) { setLive(PLACEHOLDER(id)); return; }
 
-      const session: LiveSession = {
-        id: data.id,
-        title: { mn: data.title ?? 'Лайв', ko: data.title_ko ?? data.title ?? '라이브', en: data.title ?? 'Live' },
-        host: data.host_name ?? 'KBridge',
-        hostAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=120',
-        viewers: (data.viewer_count ?? 0) + 1,
-        img: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200',
-        status: (data.status as LiveSession['status']) ?? 'live',
-        productIds: data.product_ids ?? [],
-        streamUrl: data.stream_url ?? undefined,
-      };
+      const [session] = await withHosts([mapLiveRow(data)]);
       setLive(session);
 
       if (data.status === 'live') {

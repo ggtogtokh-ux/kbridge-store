@@ -5,14 +5,8 @@ import { supabase } from '@/lib/auth';
 import { Search, Package, ChevronRight } from 'lucide-react';
 import { fmtPrice } from '@/lib/catalog';
 import type { DbOrder } from '@/lib/db';
+import { useT } from '@/lib/tx';
 
-const statusLabel: Record<string, string> = {
-  pending:   'Хүлээгдэж байна',
-  confirmed: 'Баталгаажсан',
-  shipping:  'Хүргэгдэж байна',
-  delivered: 'Хүлээн авсан',
-  cancelled: 'Цуцлагдсан',
-};
 const statusCls: Record<string, string> = {
   pending:   'bg-sand text-stone',
   confirmed: 'bg-line text-stone',
@@ -22,6 +16,8 @@ const statusCls: Record<string, string> = {
 };
 
 export default function TrackPage() {
+  const x = useT();
+  const T = x.track;
   const [query, setQuery] = useState('');
   const [orders, setOrders] = useState<DbOrder[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -46,8 +42,8 @@ export default function TrackPage() {
 
   return (
     <div className="container-lux pt-14 md:pt-20 pb-32 max-w-2xl">
-      <span className="eyebrow">Захиалга</span>
-      <h1 className="display text-[52px] md:text-[72px] mt-3 mb-12">Захиалга шалгах</h1>
+      <span className="eyebrow">{T.eyebrow}</span>
+      <h1 className="display text-[52px] md:text-[72px] mt-3 mb-12">{T.title}</h1>
 
       <form onSubmit={handleSearch} className="flex gap-3 mb-12">
         <div className="flex-1 flex items-center border border-line focus-within:border-ink transition-colors">
@@ -55,31 +51,31 @@ export default function TrackPage() {
           <input
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="Утасны дугаар эсвэл и-мэйл хаяг"
+            placeholder={T.ph}
             className="flex-1 bg-transparent px-3 py-3 text-sm outline-none placeholder:text-mute"
           />
         </div>
         <button type="submit" disabled={loading || !query.trim()} className="btn btn-ink h-12 px-6 text-xs disabled:opacity-50">
-          {loading ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" /> : 'Хайх'}
+          {loading ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" /> : x.common.search}
         </button>
       </form>
 
       {!searched && (
         <div className="text-center py-16 text-stone">
           <Package size={40} strokeWidth={1} className="mx-auto mb-4 text-mute" />
-          <p className="text-sm">Захиалга хийхдээ ашигласан утасны дугаар эсвэл<br />и-мэйл хаягаа оруулна уу.</p>
+          <p className="text-sm max-w-xs mx-auto">{T.hint}</p>
         </div>
       )}
 
       {searched && !loading && orders !== null && (
         orders.length === 0 ? (
           <div className="border border-dashed border-line py-16 text-center">
-            <p className="text-sm text-stone mb-1">Захиалга олдсонгүй</p>
-            <p className="text-xs text-mute">Утасны дугаар эсвэл и-мэйл хаягаа шалгаад дахин оролдоно уу.</p>
+            <p className="text-sm text-stone mb-1">{T.none}</p>
+            <p className="text-xs text-mute">{T.noneSub}</p>
           </div>
         ) : (
           <div>
-            <p className="text-xs text-stone mb-5">{orders.length} захиалга олдлоо</p>
+            <p className="text-xs text-stone mb-5">{T.found(orders.length)}</p>
             <div className="border-t border-line divide-y divide-line">
               {orders.map(o => (
                 <div key={o.id} className="py-6 flex items-start gap-4">
@@ -87,14 +83,14 @@ export default function TrackPage() {
                     <Package size={20} strokeWidth={1} className="text-mute" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{o.product_name ?? 'Бараа'}</p>
-                    <p className="text-xs text-stone mt-0.5">{o.quantity}ш · {new Date(o.created_at).toLocaleDateString('mn-MN')}</p>
+                    <p className="text-sm font-medium truncate">{o.product_name ?? x.common.product}</p>
+                    <p className="text-xs text-stone mt-0.5">{x.common.pcs(o.quantity)} · {new Date(o.created_at).toLocaleDateString('mn-MN')}</p>
                     {o.address && <p className="text-xs text-mute mt-0.5 truncate">{o.address}</p>}
                   </div>
                   <div className="text-right shrink-0 space-y-2">
                     <p className="text-sm tabular-nums">{fmtPrice(o.total ?? o.unit_price)}</p>
                     <span className={`inline-block text-[10px] px-2 py-1 font-medium ${statusCls[o.status] ?? 'bg-sand text-stone'}`}>
-                      {statusLabel[o.status] ?? o.status}
+                      {(x.status as Record<string, string>)[o.status] ?? o.status}
                     </span>
                   </div>
                 </div>
@@ -106,11 +102,11 @@ export default function TrackPage() {
 
       <div className="mt-16 bg-sand p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
         <div>
-          <p className="text-sm font-medium">Асуулт байна уу?</p>
-          <p className="text-xs text-stone mt-1">Захиалгатай холбоотой тусламж авахыг хүсвэл холбогдоорой.</p>
+          <p className="text-sm font-medium">{T.q}</p>
+          <p className="text-xs text-stone mt-1">{T.qSub}</p>
         </div>
         <a href="/contact" className="btn btn-ink h-10 px-5 text-xs flex items-center gap-2 shrink-0">
-          Холбоо барих <ChevronRight size={14} />
+          {T.contact} <ChevronRight size={14} />
         </a>
       </div>
     </div>

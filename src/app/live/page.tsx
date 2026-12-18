@@ -4,10 +4,13 @@ import { useEffect, useState } from 'react';
 import { type LiveSession } from '@/lib/catalog';
 import LiveGrid from '@/components/live/LiveGrid';
 import LiveCard from '@/components/ui/LiveCard';
+import SignupPromo from '@/components/ui/SignupPromo';
 import { supabase } from '@/lib/auth';
-import { mapLiveRow } from '@/lib/liveSessions';
+import { mapLiveRow, withHosts } from '@/lib/liveSessions';
+import { useT } from '@/lib/tx';
 
 export default function LivePage() {
+  const x = useT();
   const [lives, setLives] = useState<LiveSession[]>([]);
   const [loaded, setLoaded] = useState(false);
 
@@ -26,8 +29,11 @@ export default function LivePage() {
         .then(({ data, error }) => {
           if (!alive) return;
           if (error) console.error('[LivePage]', error.message);
-          setLives(((data ?? []) as Record<string, unknown>[]).map(mapLiveRow));
-          setLoaded(true);
+          withHosts(((data ?? []) as Record<string, unknown>[]).map(mapLiveRow)).then((l) => {
+            if (!alive) return;
+            setLives(l);
+            setLoaded(true);
+          });
         });
     };
     load();
@@ -41,6 +47,7 @@ export default function LivePage() {
   return (
     <div className="bg-[#111] text-ivory min-h-screen pb-16">
       <div className="max-w-[1400px] mx-auto px-4 md:px-8 pt-1 md:pt-6">
+        <SignupPromo className="mt-3 mb-1" />
         {loaded ? (
           <LiveGrid lives={now} />
         ) : (
@@ -51,7 +58,7 @@ export default function LivePage() {
 
         {replays.length > 0 && (
           <section className="mt-14">
-            <h2 className="text-[17px] font-bold mb-3">Дахин үзэх</h2>
+            <h2 className="text-[17px] font-bold mb-3">{x.live.replay}</h2>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
               {replays.map((l) => <LiveCard key={l.id} live={l} />)}
             </div>

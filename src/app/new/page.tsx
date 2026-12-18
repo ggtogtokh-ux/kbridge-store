@@ -7,9 +7,11 @@ import { useI18n } from '@/lib/i18n';
 import { supabase } from '@/lib/auth';
 import type { DbProduct } from '@/lib/db';
 import { dbToProduct } from '@/lib/productUtils';
+import { useT } from '@/lib/tx';
 
 export default function NewPage() {
   const { d } = useI18n();
+  const x = useT();
   const t = d.newPage;
   const [dbProducts, setDbProducts] = useState<Product[] | null>(null);
 
@@ -53,7 +55,7 @@ export default function NewPage() {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <p className="display text-3xl text-stone py-24 text-center">Шинэ бараа байхгүй байна</p>
+        <p className="display text-3xl text-stone py-24 text-center">{x.common.noNew}</p>
       ) : (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 md:gap-x-6 gap-y-12 md:gap-y-16">
           {hero && (

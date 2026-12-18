@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useT } from '@/lib/tx';
 import { isWhepUrl, useWhep } from '@/lib/whep';
 import { Volume2, VolumeX, Maximize2, Wifi, WifiOff } from 'lucide-react';
 
@@ -50,6 +51,7 @@ function ytEmbedUrl(url: string) {
 }
 
 export default function VideoPlayer({ src, poster, isLive, externalMuted }: Props) {
+  const x = useT();
   const videoRef = useRef<HTMLVideoElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [muted, setMuted] = useState(true);
@@ -195,13 +197,13 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
       {loading && src && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink/60">
           <div className="w-8 h-8 border-2 border-ivory/20 border-t-ivory rounded-full animate-spin" />
-          <p className="text-ivory/60 text-xs tracking-widest uppercase">Stream холбож байна…</p>
+          <p className="text-ivory/60 text-xs tracking-widest uppercase">{x.live.connecting}</p>
         </div>
       )}
       {!src && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
           <WifiOff size={32} strokeWidth={1} className="text-ivory/30" />
-          <p className="text-ivory/40 text-xs tracking-widest uppercase">Stream эхлэагүй байна</p>
+          <p className="text-ivory/40 text-xs tracking-widest uppercase">{x.live.notStarted}</p>
         </div>
       )}
       {src && !isYouTube(src) && (
@@ -232,6 +234,7 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
 
 /* ── WHEP (WebRTC) player for Cloudflare browser broadcasts ── */
 function WhepPlayer({ src, poster, isLive, externalMuted }: { src: string; poster?: string; isLive?: boolean; externalMuted?: boolean }) {
+  const x = useT();
   const { videoRef, connected } = useWhep(src);
   const [localMuted, setLocalMuted] = useState(true);
   const [fit, setFit] = useState<'cover' | 'contain'>('cover');
@@ -266,14 +269,14 @@ function WhepPlayer({ src, poster, isLive, externalMuted }: { src: string; poste
       {!connected && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink/50">
           <div className="w-8 h-8 border-2 border-ivory/20 border-t-ivory rounded-full animate-spin" />
-          <p className="text-ivory/70 text-xs tracking-widest uppercase">{isLive ? 'Stream холбож байна…' : 'Stream эхлээгүй байна'}</p>
+          <p className="text-ivory/70 text-xs tracking-widest uppercase">{isLive ? x.live.connecting : x.live.notStarted}</p>
         </div>
       )}
       {connected && externalMuted === undefined && (
         <button
           onClick={() => setLocalMuted(m => !m)}
           className="absolute bottom-4 right-4 w-10 h-10 rounded-full bg-ink/50 backdrop-blur flex items-center justify-center text-ivory"
-          aria-label="Дуу"
+          aria-label={x.live.sound}
         >
           {muted ? <VolumeX size={18} strokeWidth={1.5} /> : <Volume2 size={18} strokeWidth={1.5} />}
         </button>

@@ -11,10 +11,12 @@ import { useI18n } from '@/lib/i18n';
 import { supabase } from '@/lib/auth';
 import type { DbProduct } from '@/lib/db';
 import { dbToProduct } from '@/lib/productUtils';
+import { useT } from '@/lib/tx';
 
 export default function ProductDetail({ product: p }: { product: Product }) {
   const { add } = useCart();
   const { d, pick } = useI18n();
+  const x = useT();
   const t = d.pdp;
   const details = [[t.desc, pick(p.desc)], [t.shipping, t.shippingText], [t.returns, t.returnsText]];
   const [img, setImg] = useState(0);
@@ -127,7 +129,7 @@ export default function ProductDetail({ product: p }: { product: Product }) {
               <button className="px-3 h-full" aria-label={d.cart.plus} onClick={() => setQty(Math.min(p.stock, qty + 1))}><Plus size={13} /></button>
             </div>
             <button onClick={addToCart} className="btn btn-ink flex-1">{t.add}</button>
-            <button onClick={handleShare} className="w-12 h-12 border border-line flex items-center justify-center hover:border-ink transition-colors shrink-0" aria-label="Хуваалцах">
+            <button onClick={handleShare} className="w-12 h-12 border border-line flex items-center justify-center hover:border-ink transition-colors shrink-0" aria-label={x.common.share}>
               {copied ? <Check size={15} className="text-emerald-600" /> : <Share2 size={15} strokeWidth={1.25} />}
             </button>
           </div>

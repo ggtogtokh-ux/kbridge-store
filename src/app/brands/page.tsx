@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useT } from '@/lib/tx';
 import Link from 'next/link';
 import { fetchAllStores, type Store } from '@/lib/db';
 import { useI18n } from '@/lib/i18n';
@@ -8,6 +9,7 @@ import { useI18n } from '@/lib/i18n';
 export default function BrandsPage() {
   const { d } = useI18n();
   const t = d.brandsPage;
+  const x = useT();
   const [dbStores, setDbStores] = useState<Store[]>([]);
 
   useEffect(() => {
@@ -33,7 +35,7 @@ export default function BrandsPage() {
       {/* Real DB stores */}
       {dbOnly.length > 0 && (
         <section className="container-lux">
-          <span className="eyebrow mb-6 block">KBridge дэлгүүрүүд</span>
+          <span className="eyebrow mb-6 block">{x.live.storesTitle}</span>
           <div className="grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {allStoreItems.map(s => (
               <Link key={s.id} href={`/stores/${s.id}`} className="group border border-line hover:border-ink transition-colors p-6 flex flex-col gap-2">
@@ -49,7 +51,7 @@ export default function BrandsPage() {
       {/* A–Z list */}
       <section className="container-lux mt-24">
         <span className="eyebrow">{t.az}</span>
-        {dbOnly.length === 0 && <p className="mt-6 text-sm text-stone">Одоогоор бүртгэлтэй дэлгүүр алга байна.</p>}
+        {dbOnly.length === 0 && <p className="mt-6 text-sm text-stone">{x.common.noStores}</p>}
         <ul className="mt-6 border-t border-line">
           {dbOnly.map(s => (
             <li key={s.id} className="border-b border-line">

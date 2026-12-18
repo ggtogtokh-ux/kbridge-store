@@ -4,8 +4,13 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import Logo from '@/components/ui/Logo';
+import { useT } from '@/lib/tx';
+import { fmtPrice } from '@/lib/catalog';
+import { WELCOME_COUPON_AMOUNT } from '@/lib/coupons';
 
 function LoginContent() {
+  const x = useT();
+  const L = x.login;
   const { user, loading, signInWithGoogle } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -37,10 +42,13 @@ function LoginContent() {
           <Logo size={32} />
         </div>
 
-        <h1 className="display text-[32px] text-center mb-3">Нэвтрэх</h1>
-        <p className="text-sm text-stone text-center mb-10">
-          Лайв үнэ, захиалгын түүх болон дуртай бараануудаа хадгалах
+        <h1 className="display text-[32px] text-center mb-3">{L.title}</h1>
+        <p className="text-sm text-stone text-center mb-5">
+          {L.sub}
         </p>
+        <div className="mb-8 rounded-xl bg-[#FEE500] text-ink px-4 py-3 text-center text-[13.5px] font-semibold">
+          🎁 {x.coupon.loginPromo(fmtPrice(WELCOME_COUPON_AMOUNT))}
+        </div>
 
         <button
           onClick={signInWithGoogle}
@@ -53,23 +61,23 @@ function LoginContent() {
             <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.4 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-8H6.3C9.6 35.6 16.3 44 24 44z" />
             <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.1-4 5.5l6.2 5.2C40 36.1 44 30.6 44 24c0-1.3-.1-2.6-.4-3.9z" />
           </svg>
-          Google-ээр нэвтрэх
+          {L.google}
         </button>
 
         <div className="relative my-8">
           <div className="border-t border-line" />
-          <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-ivory px-3 text-xs text-stone">эсвэл</span>
+          <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-ivory px-3 text-xs text-stone">{L.or}</span>
         </div>
 
         {emailSent ? (
           <div className="border border-line p-6 text-center space-y-2">
-            <p className="text-sm font-medium">Имэйл илгээлээ</p>
-            <p className="text-xs text-stone">{email} хаяг руу холбоос илгээлээ. Шалгаж нэвтрэнэ үү.</p>
+            <p className="text-sm font-medium">{L.sentTitle}</p>
+            <p className="text-xs text-stone">{L.sentSub(email)}</p>
           </div>
         ) : (
           <form className="space-y-4" onSubmit={handleMagicLink}>
             <div>
-              <label className="eyebrow block mb-2">И-мэйл</label>
+              <label className="eyebrow block mb-2">{L.email}</label>
               <input
                 type="email"
                 value={email}
@@ -79,17 +87,17 @@ function LoginContent() {
               />
             </div>
             <button type="submit" disabled={sending || !email} className="btn btn-ink w-full disabled:opacity-50">
-              {sending ? 'Илгээж байна...' : 'Magic Link илгээх'}
+              {sending ? L.sending : L.send}
             </button>
           </form>
         )}
 
         <p className="text-xs text-stone text-center mt-10 leading-relaxed">
-          Нэвтрэснээр{' '}
-          <a href="/terms" className="underline underline-offset-4 hover:text-ink">Үйлчилгээний нөхцөл</a>
-          {' '}болон{' '}
-          <a href="/privacy" className="underline underline-offset-4 hover:text-ink">Нууцлалын бодлого</a>
-          -г зөвшөөрч байна.
+          {L.termsA}{' '}
+          <a href="/terms" className="underline underline-offset-4 hover:text-ink">{L.terms}</a>
+          {' '}{L.and}{' '}
+          <a href="/privacy" className="underline underline-offset-4 hover:text-ink">{L.privacy}</a>
+          {L.termsB}
         </p>
       </div>
     </main>

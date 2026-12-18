@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useT } from '@/lib/tx';
 import Link from 'next/link';
 import { X, Minus, Plus, Check, ChevronLeft } from 'lucide-react';
 import { useCart } from '@/lib/cart';
@@ -8,17 +9,25 @@ import { fmtPrice } from '@/lib/catalog';
 import { useI18n } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth';
 import { createOrder } from '@/lib/db';
+import { useCoupons, redeemCoupon } from '@/lib/coupons';
+import CouponPicker from '@/components/ui/CouponPicker';
 
 export default function CartDrawer() {
   const { open, setOpen, lines, total, setQty, remove, clear } = useCart();
   const { d } = useI18n();
   const { user } = useAuth();
   const c = d.cart;
+  const x = useT();
 
   const [step, setStep] = useState<'cart' | 'form' | 'done'>('cart');
   const [form, setForm] = useState({ name: user?.name ?? '', phone: '', address: '' });
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState('');
+  const { coupons, reload: reloadCoupons } = useCoupons();
+  const [couponId, setCouponId] = useState<string | null>(null);
+  const coupon = coupons.find((cp) => cp.id === couponId) ?? null;
+  const discount = coupon ? Math.min(coupon.amount, total) : 0;
+  const payTotal = Math.max(0, total - discount);
 
   useEffect(() => {
     if (!open) { setStep('cart'); setErr(''); }
@@ -39,7 +48,11 @@ export default function CartDrawer() {
     if (!form.name || !form.phone) return;
     setSubmitting(true); setErr('');
     const isUuid = (s: string) => /^[0-9a-f-]{36}$/.test(s);
+    let couponLeft = discount;
     for (const line of lines) {
+      const lineTotal = line.price * line.qty;
+      const lineDiscount = Math.min(couponLeft, lineTotal);
+      couponLeft -= lineDiscount;
       const result = await createOrder({
         buyer_id: user?.id ?? null,
         buyer_email: user?.email ?? null,
@@ -49,14 +62,17 @@ export default function CartDrawer() {
         live_id: line.liveId ?? null,
         quantity: line.qty,
         unit_price: line.price,
-        total: line.price * line.qty,
+        total: lineTotal - lineDiscount,
+        ...(lineDiscount > 0 ? { discount: lineDiscount } : {}),
         status: 'pending',
         customer_name: form.name || null,
         phone: form.phone || null,
         address: form.address || null,
       });
       if (!result) { setErr(c.orderError); setSubmitting(false); return; }
+      if (lineDiscount > 0 && coupon) await redeemCoupon(coupon.id, result.id);
     }
+    if (coupon) { setCouponId(null); reloadCoupons(); }
     setSubmitting(false);
     setStep('done');
     clear?.();
@@ -67,7 +83,7 @@ export default function CartDrawer() {
   const inputCls = 'w-full border border-line focus:border-ink outline-none px-3 h-10 text-sm bg-transparent transition-colors';
 
   return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={c.title}>
+    <div className="fixed inset-0 z-[95]" role="dialog" aria-modal="true" aria-label={c.title}>
       <div className="absolute inset-0 bg-ink/30 fade-up" onClick={() => setOpen(false)} />
       <aside className="slide-in absolute right-0 top-0 h-full w-full max-w-[440px] bg-paper flex flex-col">
         <div className="flex items-center justify-between px-8 h-[var(--nav-h)] border-b border-line">
@@ -107,7 +123,7 @@ export default function CartDrawer() {
                   <img src={l.img} alt="" className="w-10 h-14 object-cover bg-sand shrink-0" />
                   <div className="flex-1 min-w-0">
                     <p className="text-xs truncate">{l.name}</p>
-                    <p className="text-xs text-stone">{l.qty}ш</p>
+                    <p className="text-xs text-stone">{x.common.pcs(l.qty)}</p>
                   </div>
                   <p className="text-sm tabular-nums shrink-0">{fmtPrice(l.price * l.qty)}</p>
                 </div>
@@ -127,6 +143,7 @@ export default function CartDrawer() {
                 <input value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} placeholder={c.addressPlaceholder} className={inputCls} />
               </div>
             </div>
+            <CouponPicker coupons={coupons} total={total} value={couponId} onChange={setCouponId} />
             {err && <p className="text-xs text-live">{err}</p>}
           </div>
         )}
@@ -172,8 +189,14 @@ export default function CartDrawer() {
           <div className="border-t border-line px-8 py-7 space-y-4">
             <div className="flex justify-between items-baseline">
               <span className="eyebrow text-ink">{c.total}</span>
-              <span className="display text-3xl tabular-nums">{fmtPrice(total)}</span>
+              <span className="display text-3xl tabular-nums">{fmtPrice(step === 'form' ? payTotal : total)}</span>
             </div>
+            {step === 'form' && discount > 0 && (
+              <div className="flex justify-between text-[13px] text-live -mt-2">
+                <span>{x.coupon.discount}</span>
+                <span className="tabular-nums">−{fmtPrice(discount)} <span className="text-mute line-through ml-1">{fmtPrice(total)}</span></span>
+              </div>
+            )}
             <p className="text-xs text-stone">{c.shippingNote}</p>
             {step === 'cart' && (
               <button onClick={() => setStep('form')} className="btn btn-ink w-full">{c.checkout}</button>

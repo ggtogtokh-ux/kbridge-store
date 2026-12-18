@@ -51,7 +51,8 @@ export type LiveSession = {
   badge?: string;
   productIds: string[];
   livePrices?: Record<string, number>; // live_products.live_price
-  streamUrl?: string; // IVS playback URL once connected
+  streamUrl?: string; // WHEP / HLS / YouTube URL
+  storeId?: string;  // host store (for follow)
 };
 
 export const lives: LiveSession[] = [];

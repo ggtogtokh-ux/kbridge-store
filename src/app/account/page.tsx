@@ -15,13 +15,15 @@ import { getWishlist } from '@/lib/wishlist';
 import { fetchLiveNow } from '@/lib/liveSessions';
 import { useI18n, LANGS } from '@/lib/i18n';
 import ProductCard from '@/components/ui/ProductCard';
+import { useCoupons, isUsable } from '@/lib/coupons';
+import { useT } from '@/lib/tx';
 
-const STATUS: Record<string, { label: string; tone: string }> = {
-  pending: { label: 'Хүлээгдэж байна', tone: 'text-amber-600 bg-amber-50' },
-  confirmed: { label: 'Баталгаажсан', tone: 'text-sky-700 bg-sky-50' },
-  shipping: { label: 'Хүргэлтэнд', tone: 'text-violet-700 bg-violet-50' },
-  delivered: { label: 'Хүргэгдсэн', tone: 'text-emerald-700 bg-emerald-50' },
-  cancelled: { label: 'Цуцлагдсан', tone: 'text-stone bg-sand' },
+const STATUS_TONE: Record<string, string> = {
+  pending: 'text-amber-600 bg-amber-50',
+  confirmed: 'text-sky-700 bg-sky-50',
+  shipping: 'text-violet-700 bg-violet-50',
+  delivered: 'text-emerald-700 bg-emerald-50',
+  cancelled: 'text-stone bg-sand',
 };
 
 type Tab = 'orders' | 'wishlist';
@@ -29,6 +31,8 @@ type Tab = 'orders' | 'wishlist';
 export default function AccountPage() {
   const { user, loading, signOut } = useAuth();
   const { lang, setLang } = useI18n();
+  const x = useT();
+  const A = x.account;
   const router = useRouter();
   const [orders, setOrders] = useState<DbOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
@@ -37,6 +41,7 @@ export default function AccountPage() {
   const [onAir, setOnAir] = useState<LiveSession[]>([]);
   const [tab, setTab] = useState<Tab>('orders');
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
+  const { coupons } = useCoupons();
 
   useEffect(() => {
     if (!loading && !user) router.replace('/login?from=/account');
@@ -79,10 +84,10 @@ export default function AccountPage() {
 
   const isSeller = user.role === 'seller' || user.role === 'admin';
   const steps = [
-    { key: 'pending', label: 'Хүлээгдэж', icon: Clock },
-    { key: 'confirmed', label: 'Баталгаажсан', icon: CheckCircle2 },
-    { key: 'shipping', label: 'Хүргэлтэнд', icon: Truck },
-    { key: 'delivered', label: 'Хүргэгдсэн', icon: HomeIcon },
+    { key: 'pending', label: A.stepPending, icon: Clock },
+    { key: 'confirmed', label: A.stepConfirmed, icon: CheckCircle2 },
+    { key: 'shipping', label: A.stepShipping, icon: Truck },
+    { key: 'delivered', label: A.stepDelivered, icon: HomeIcon },
   ];
 
   return (
@@ -103,7 +108,7 @@ export default function AccountPage() {
               <h1 className="text-[19px] font-bold truncate">{user.name}</h1>
               {user.role !== 'buyer' && (
                 <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider bg-gold/20 text-ink px-1.5 py-0.5 rounded">
-                  {user.role === 'admin' ? 'Админ' : 'Худалдагч'}
+                  {user.role === 'admin' ? A.admin : A.seller}
                 </span>
               )}
             </div>
@@ -116,19 +121,29 @@ export default function AccountPage() {
           <Link href="/dashboard" className="bg-ink text-ivory rounded-2xl p-4 flex items-center gap-3 active:scale-[0.99] transition-transform">
             <span className="w-10 h-10 rounded-full bg-live flex items-center justify-center shrink-0"><Store size={18} /></span>
             <span className="flex-1">
-              <span className="block text-[15px] font-semibold">Миний дэлгүүр</span>
-              <span className="block text-[12px] text-ivory/60">Бараа, захиалга удирдах · Лайв эхлүүлэх</span>
+              <span className="block text-[15px] font-semibold">{A.myStore}</span>
+              <span className="block text-[12px] text-ivory/60">{A.myStoreSub}</span>
             </span>
             <ChevronRight size={18} className="text-ivory/60" />
+          </Link>
+        )}
+        {isSeller && (
+          <Link href="/seller/store" className="bg-paper rounded-2xl p-4 flex items-center gap-3 active:scale-[0.99] transition-transform">
+            <span className="w-10 h-10 rounded-full bg-sand flex items-center justify-center shrink-0"><Store size={18} /></span>
+            <span className="flex-1">
+              <span className="block text-[15px] font-semibold">{x.store.settings}</span>
+              <span className="block text-[12px] text-stone">{x.store.settingsSub}</span>
+            </span>
+            <ChevronRight size={18} className="text-mute" />
           </Link>
         )}
 
         {/* order status summary */}
         <section className="bg-paper rounded-2xl p-4">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-[15px] font-bold">Захиалгын төлөв</h2>
+            <h2 className="text-[15px] font-bold">{A.orderStatus}</h2>
             <button onClick={() => { setTab('orders'); setStatusFilter(null); }} className="text-[12px] text-stone flex items-center">
-              Бүгд ({orders.length}) <ChevronRight size={14} />
+              {A.allN(orders.length)} <ChevronRight size={14} />
             </button>
           </div>
           <div className="grid grid-cols-4">
@@ -152,12 +167,38 @@ export default function AccountPage() {
           </div>
         </section>
 
+        {/* coupons */}
+        <section className="bg-paper rounded-2xl p-4">
+          <h2 className="text-[15px] font-bold mb-3 flex items-center gap-1.5">🎟 {x.coupon.myCoupons} <span className="text-[12px] font-normal text-stone">{coupons.filter((c) => isUsable(c)).length}</span></h2>
+          {coupons.length === 0 ? (
+            <p className="text-[13px] text-stone">{x.coupon.none}</p>
+          ) : (
+            <div className="flex gap-3 overflow-x-auto no-scrollbar -mx-4 px-4">
+              {coupons.map((c) => {
+                const ok = isUsable(c);
+                return (
+                  <div key={c.id} className={`shrink-0 w-56 rounded-xl border-2 border-dashed p-3 ${ok ? 'border-live bg-live/[0.04]' : 'border-line opacity-60'}`}>
+                    <p className={`text-[20px] font-bold tabular-nums ${ok ? 'text-live' : 'text-stone'}`}>{fmtPrice(c.amount)}</p>
+                    <p className="text-[12.5px] font-semibold">{c.kind === 'welcome' ? x.coupon.welcome : c.title}</p>
+                    <p className="text-[11.5px] text-stone mt-0.5">
+                      {c.used_at ? x.coupon.used
+                        : !ok ? x.coupon.expired
+                        : c.expires_at ? x.coupon.until(new Date(c.expires_at).toLocaleDateString()) : ''}
+                      {c.min_order > 0 && ` · ${x.coupon.minOrder(fmtPrice(c.min_order))}`}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
         {/* live now */}
         {onAir.length > 0 && (
           <section className="bg-paper rounded-2xl p-4">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-[15px] font-bold flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-live animate-pulse" /> Одоо лайв</h2>
-              <Link href="/live" className="text-[12px] text-stone flex items-center">Бүгд <ChevronRight size={14} /></Link>
+              <h2 className="text-[15px] font-bold flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-live animate-pulse" /> {A.liveNow}</h2>
+              <Link href="/live" className="text-[12px] text-stone flex items-center">{x.common.all} <ChevronRight size={14} /></Link>
             </div>
             <div className="flex gap-3 overflow-x-auto no-scrollbar -mx-4 px-4">
               {onAir.map((l) => (
@@ -176,7 +217,7 @@ export default function AccountPage() {
         {/* orders / wishlist tabs */}
         <section className="bg-paper rounded-2xl overflow-hidden">
           <div className="grid grid-cols-2 border-b border-line">
-            {([['orders', 'Захиалгууд', Package, orders.length], ['wishlist', 'Хадгалсан', Heart, wishIds.length]] as const).map(([k, label, Icon, n]) => (
+            {([['orders', A.orders, Package, orders.length], ['wishlist', A.saved, Heart, wishIds.length]] as const).map(([k, label, Icon, n]) => (
               <button
                 key={k}
                 onClick={() => setTab(k)}
@@ -193,23 +234,23 @@ export default function AccountPage() {
             ) : shownOrders.length === 0 ? (
               <div className="py-12 text-center px-6">
                 <Package size={32} strokeWidth={1} className="mx-auto text-mute" />
-                <p className="text-[14px] text-stone mt-3">{statusFilter ? 'Энэ төлөвт захиалга алга' : 'Захиалга байхгүй байна'}</p>
+                <p className="text-[14px] text-stone mt-3">{statusFilter ? A.noOrdersFilter : A.noOrders}</p>
                 <Link href="/live" className="inline-flex items-center gap-1.5 mt-4 h-10 px-5 rounded-full bg-ink text-ivory text-[13px]">
-                  <PlayCircle size={15} /> Лайв үзэх
+                  <PlayCircle size={15} /> {A.watchLive}
                 </Link>
               </div>
             ) : (
               <ul className="divide-y divide-line">
                 {shownOrders.map((o) => {
-                  const st = STATUS[o.status] ?? { label: o.status, tone: 'text-stone bg-sand' };
+                  const st = { label: (x.status as Record<string, string>)[o.status] ?? o.status, tone: STATUS_TONE[o.status] ?? 'text-stone bg-sand' };
                   return (
                     <li key={o.id} className="flex items-center gap-3 p-4">
                       <div className="w-14 h-14 rounded-lg bg-sand shrink-0 flex items-center justify-center">
                         {o.status === 'cancelled' ? <XCircle size={20} className="text-mute" strokeWidth={1.25} /> : <Package size={20} className="text-mute" strokeWidth={1.25} />}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-[14px] font-medium truncate">{o.product_name ?? 'Бараа'}</p>
-                        <p className="text-[12px] text-stone mt-0.5">{o.quantity}ш · {new Date(o.created_at).toLocaleDateString('mn-MN')}</p>
+                        <p className="text-[14px] font-medium truncate">{o.product_name ?? x.common.product}</p>
+                        <p className="text-[12px] text-stone mt-0.5">{x.common.pcs(o.quantity)} · {new Date(o.created_at).toLocaleDateString(lang === 'ko' ? 'ko-KR' : lang === 'en' ? 'en-US' : 'mn-MN')}</p>
                         <span className={`inline-block mt-1 text-[11px] font-medium px-1.5 py-0.5 rounded ${st.tone}`}>{st.label}</span>
                       </div>
                       <p className="text-[14px] font-semibold tabular-nums shrink-0">{fmtPrice(o.total ?? o.unit_price)}</p>
@@ -221,8 +262,8 @@ export default function AccountPage() {
           ) : wishIds.length === 0 ? (
             <div className="py-12 text-center px-6">
               <Heart size={32} strokeWidth={1} className="mx-auto text-mute" />
-              <p className="text-[14px] text-stone mt-3">Дуртай бараагаа ♡ тэмдгээр хадгалаарай</p>
-              <Link href="/shop" className="inline-flex mt-4 h-10 px-5 items-center rounded-full bg-ink text-ivory text-[13px]">Бараа үзэх</Link>
+              <p className="text-[14px] text-stone mt-3">{A.savedEmpty}</p>
+              <Link href="/shop" className="inline-flex mt-4 h-10 px-5 items-center rounded-full bg-ink text-ivory text-[13px]">{x.common.browse}</Link>
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-6 p-4">
@@ -234,10 +275,10 @@ export default function AccountPage() {
         {/* menu */}
         <section className="bg-paper rounded-2xl divide-y divide-line">
           {[
-            { href: '/track', icon: MapPin, label: 'Захиалга хянах' },
-            { href: '/shipping', icon: Truck, label: 'Хүргэлтийн нөхцөл' },
-            { href: '/contact', icon: HelpCircle, label: 'Тусламж, холбоо барих' },
-            { href: '/privacy', icon: ShieldCheck, label: 'Нууцлалын бодлого' },
+            { href: '/track', icon: MapPin, label: A.track },
+            { href: '/shipping', icon: Truck, label: A.shipping },
+            { href: '/contact', icon: HelpCircle, label: A.help },
+            { href: '/privacy', icon: ShieldCheck, label: A.privacy },
           ].map(({ href, icon: Icon, label }) => (
             <Link key={href} href={href} className="flex items-center gap-3 px-4 h-14 active:bg-sand/60">
               <Icon size={19} strokeWidth={1.5} className="text-stone" />
@@ -247,7 +288,7 @@ export default function AccountPage() {
           ))}
           <div className="flex items-center gap-3 px-4 h-14">
             <Globe size={19} strokeWidth={1.5} className="text-stone" />
-            <span className="flex-1 text-[14.5px]">Хэл</span>
+            <span className="flex-1 text-[14.5px]">{A.language}</span>
             <div className="flex bg-sand rounded-full p-0.5">
               {LANGS.map((l) => (
                 <button
@@ -266,7 +307,7 @@ export default function AccountPage() {
           onClick={signOut}
           className="w-full bg-paper rounded-2xl h-14 flex items-center justify-center gap-2 text-[14.5px] text-live active:bg-sand/60"
         >
-          <LogOut size={17} strokeWidth={1.6} /> Гарах
+          <LogOut size={17} strokeWidth={1.6} /> {A.logout}
         </button>
       </div>
     </main>

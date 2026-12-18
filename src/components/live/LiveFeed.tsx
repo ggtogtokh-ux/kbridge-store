@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useT } from '@/lib/tx';
 import { useRouter } from 'next/navigation';
 import { ChevronUp } from 'lucide-react';
 import { type LiveSession, type Product } from '@/lib/catalog';
@@ -16,6 +17,7 @@ import LiveRoom from './LiveRoom';
 export default function LiveFeed({ initial, initialItems }: { initial: LiveSession; initialItems: Product[] }) {
   const router = useRouter();
   const { pick } = useI18n();
+  const x = useT();
   const [list, setList] = useState<LiveSession[]>([initial]);
   const [active, setActive] = useState(0);
   const [itemsById, setItemsById] = useState<Record<string, Product[]>>({ [initial.id]: initialItems });
@@ -115,7 +117,7 @@ export default function LiveFeed({ initial, initialItems }: { initial: LiveSessi
       {hint && list.length > 1 && active === 0 && (
         <div className="fixed left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom)+190px)] z-[61] pointer-events-none flex flex-col items-center text-ivory/90 animate-bounce">
           <ChevronUp size={22} />
-          <span className="text-[11px] bg-black/40 rounded-full px-2.5 py-1">Дараагийн лайв руу дээш шударна уу</span>
+          <span className="text-[11px] bg-black/40 rounded-full px-2.5 py-1">{x.live.swipe}</span>
         </div>
       )}
     </div>

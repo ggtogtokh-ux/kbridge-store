@@ -10,6 +10,7 @@ import { fetchAllProducts } from '@/lib/db';
 import { dbToProduct } from '@/lib/productUtils';
 import type { CSSProperties } from 'react';
 import { SlidersHorizontal, X } from 'lucide-react';
+import { useT } from '@/lib/tx';
 
 type Sort = 'new' | 'price-asc' | 'price-desc';
 
@@ -23,6 +24,7 @@ export default function ShopPage() {
   const [dbProducts, setDbProducts] = useState<Product[] | null>(null);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const { d, pick, lang } = useI18n();
+  const x = useT();
   const t = d.shop;
   const isKo = lang === 'ko';
   const filterStyle: CSSProperties = { fontSize: isKo ? 13 : 11, letterSpacing: isKo ? '0.06em' : '0.2em', textTransform: isKo ? 'none' : 'uppercase' };
@@ -74,7 +76,7 @@ export default function ShopPage() {
         <div>
           <span className="eyebrow">{t.eyebrow}</span>
           <h1 className="display text-[56px] md:text-[88px] mt-3">{brand ?? t.title}</h1>
-          {storeId && <p className="eyebrow text-stone mt-2">Дэлгүүрийн бараанууд</p>}
+          {storeId && <p className="eyebrow text-stone mt-2">{x.common.storeProducts}</p>}
         </div>
         <label className="flex items-center border-b border-ink/30 focus-within:border-ink w-full md:w-72 transition-colors">
           <input
@@ -140,11 +142,11 @@ export default function ShopPage() {
           <div className="absolute inset-0 bg-ink/30" onClick={() => setMobileFilterOpen(false)} />
           <div className="absolute bottom-0 left-0 right-0 bg-ivory p-6 space-y-6 rounded-t-sm">
             <div className="flex items-center justify-between mb-2">
-              <span className="eyebrow">Шүүлтүүр</span>
+              <span className="eyebrow">{x.common.filter}</span>
               <button onClick={() => setMobileFilterOpen(false)}><X size={18} strokeWidth={1.25} /></button>
             </div>
             <div>
-              <p className="text-xs text-stone mb-3" style={filterStyle}>Эрэмбэлэх</p>
+              <p className="text-xs text-stone mb-3" style={filterStyle}>{x.common.sort}</p>
               <div className="space-y-2">
                 {(['new', 'price-asc', 'price-desc'] as Sort[]).map(s => (
                   <button key={s} onClick={() => setSort(s)} className={`w-full text-left py-2.5 px-3 text-sm border transition-colors ${sort === s ? 'border-ink bg-ink text-ivory' : 'border-line'}`}>
@@ -162,7 +164,7 @@ export default function ShopPage() {
                 <span className={`w-2 h-2 rounded-full ${onlyLive ? 'bg-live' : 'bg-mute'}`} />
               </button>
             </div>
-            <button onClick={() => setMobileFilterOpen(false)} className="btn btn-ink w-full h-11 text-xs">Хаах</button>
+            <button onClick={() => setMobileFilterOpen(false)} className="btn btn-ink w-full h-11 text-xs">{x.common.close}</button>
           </div>
         </div>
       )}

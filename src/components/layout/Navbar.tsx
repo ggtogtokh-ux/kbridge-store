@@ -9,6 +9,7 @@ import { useI18n, LANGS } from '@/lib/i18n';
 import { useAuth, supabase } from '@/lib/auth';
 import LoginModal from './LoginModal';
 import Logo from '@/components/ui/Logo';
+import { useT } from '@/lib/tx';
 
 
 function LangSwitch({ className = '' }: { className?: string }) {
@@ -42,6 +43,7 @@ export default function Navbar() {
   const searchRef = useRef<HTMLInputElement>(null);
   const { count, setOpen: openCart } = useCart();
   const { d, lang } = useI18n();
+  const x = useT();
   const { user } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
@@ -188,7 +190,7 @@ export default function Navbar() {
               />
               {searchQ && (
                 <button type="submit" className="text-[11px] tracking-[0.2em] uppercase text-stone hover:text-ink transition-colors shrink-0">
-                  Хайх →
+                  {x.common.search} →
                 </button>
               )}
             </form>

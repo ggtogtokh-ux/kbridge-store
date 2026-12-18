@@ -8,6 +8,7 @@ import { loadLiveItems } from '@/lib/liveItems';
 import { isWhepUrl } from '@/lib/whep';
 import { useI18n } from '@/lib/i18n';
 import { WhepPreview } from '@/components/ui/LiveCard';
+import { useT } from '@/lib/tx';
 
 /* ── video thumbnail: real live video for browser broadcasts, image otherwise ── */
 function LiveThumb({ live, className = '' }: { live: LiveSession; className?: string }) {
@@ -22,7 +23,8 @@ function LiveThumb({ live, className = '' }: { live: LiveSession; className?: st
 }
 
 function ProductRow({ p, live, compact }: { p?: Product; live: LiveSession; compact?: boolean }) {
-  if (!p) return <p className="text-[12px] text-stone py-2">Бараа удахгүй нэмэгдэнэ</p>;
+  const x = useT();
+  if (!p) return <p className="text-[12px] text-stone py-2">{x.live.soon}</p>;
   const lp = live.livePrices?.[p.id];
   const price = lp ?? p.price;
   const base = lp ? p.price : p.orig;
@@ -42,9 +44,10 @@ function ProductRow({ p, live, compact }: { p?: Product; live: LiveSession; comp
 }
 
 function WatchButton({ id }: { id: string }) {
+  const x = useT();
   return (
     <Link href={`/live/${id}`} className="flex items-center justify-center gap-1.5 h-10 rounded-lg bg-live text-ivory text-[13px] font-semibold active:scale-[0.98] transition-transform">
-      <Play size={13} className="fill-ivory" /> Одоо үзэх
+      <Play size={13} className="fill-ivory" /> {x.live.watchNow}
     </Link>
   );
 }
@@ -78,8 +81,9 @@ function Overlay({ live, rank }: { live: LiveSession; rank: number }) {
  * Grip-style "popular live" ranking: #1 as a wide card, the rest as a horizontal rail
  * (grid on desktop). Lives are ranked by viewers.
  */
-export default function LiveRanking({ lives, showChips = true, title = 'Шууд алдартай лайв' }: { lives: LiveSession[]; showChips?: boolean; title?: string }) {
+export default function LiveRanking({ lives, showChips = true, title }: { lives: LiveSession[]; showChips?: boolean; title?: string }) {
   const { pick } = useI18n();
+  const x = useT();
   const [items, setItems] = useState<Record<string, Product[]>>({});
   const [cat, setCat] = useState<Category | 'all'>('all');
   const [mode, setMode] = useState<'popular' | 'sale' | 'free' | 'new'>('popular');
@@ -106,10 +110,10 @@ export default function LiveRanking({ lives, showChips = true, title = 'Шууд
   const [first, ...rest] = ranked;
 
   const quick = [
-    { key: 'popular' as const, icon: <Flame size={15} />, label: 'Алдартай', tone: 'bg-live text-ivory' },
-    { key: 'sale' as const, icon: <Percent size={15} />, label: 'Хямдрал', tone: 'bg-gold text-ink' },
-    { key: 'free' as const, icon: <Truck size={15} />, label: 'Үнэгүй хүргэлт', tone: 'bg-emerald-600 text-ivory' },
-    { key: 'new' as const, icon: <Sparkles size={15} />, label: 'Шинэ', tone: 'bg-ink text-ivory' },
+    { key: 'popular' as const, icon: <Flame size={15} />, label: x.live.popular, tone: 'bg-live text-ivory' },
+    { key: 'sale' as const, icon: <Percent size={15} />, label: x.live.sale, tone: 'bg-gold text-ink' },
+    { key: 'free' as const, icon: <Truck size={15} />, label: x.live.freeShip, tone: 'bg-emerald-600 text-ivory' },
+    { key: 'new' as const, icon: <Sparkles size={15} />, label: x.live.newest, tone: 'bg-ink text-ivory' },
   ];
 
   return (
@@ -144,12 +148,12 @@ export default function LiveRanking({ lives, showChips = true, title = 'Шууд
 
       <div className="flex items-center gap-2 mt-6 mb-3">
         <span className="bg-live text-ivory text-[11px] font-bold tracking-[0.12em] px-2 py-0.5 rounded-full">LIVE</span>
-        <h2 className="text-[19px] font-semibold">{title}</h2>
+        <h2 className="text-[19px] font-semibold">{title ?? x.live.popularTitle}</h2>
       </div>
 
       {!first && (
         <p className="text-sm text-stone py-12 text-center border border-dashed border-line rounded-xl">
-          Одоогоор шууд нэвтрүүлэг алга байна
+          {x.live.noLive}
         </p>
       )}
 

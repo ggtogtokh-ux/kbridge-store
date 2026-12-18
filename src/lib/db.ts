@@ -8,6 +8,16 @@ export type Store = {
   category: string | null;
   description: string | null;
   avatar_url: string | null;
+  logo_url?: string | null;
+  cover_url?: string | null;
+  description_ko?: string | null;
+  description_en?: string | null;
+  phone?: string | null;
+  instagram?: string | null;
+  facebook?: string | null;
+  address?: string | null;
+  shipping_note?: string | null;
+  is_active?: boolean | null;
   created_at: string;
   // Extended fields (optional, from joins)
   stores?: { name: string } | null;
@@ -44,6 +54,8 @@ export type DbOrder = {
   customer_name: string | null;
   phone: string | null;
   address: string | null;
+  discount?: number | null;
+  coupon_id?: string | null;
   created_at: string;
 };
 

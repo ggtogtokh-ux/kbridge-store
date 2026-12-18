@@ -3,8 +3,11 @@
 import { useState } from 'react';
 import { supabase } from '@/lib/auth';
 import { MessageSquare, Phone } from 'lucide-react';
+import { useT } from '@/lib/tx';
 
 export default function ContactPage() {
+  const x = useT();
+  const C = x.contact;
   const [form, setForm] = useState({ name: '', email: '', message: '' });
   const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
 
@@ -29,42 +32,42 @@ export default function ContactPage() {
   return (
     <div className="container-lux pt-14 md:pt-20 pb-32">
       <span className="eyebrow">KBridge.Store</span>
-      <h1 className="display text-[52px] md:text-[80px] mt-3 mb-16">Холбоо барих</h1>
+      <h1 className="display text-[52px] md:text-[80px] mt-3 mb-16">{C.title}</h1>
 
       <div className="grid lg:grid-cols-[1fr_420px] gap-16">
 
         <form onSubmit={handleSubmit} className="space-y-5">
           {state === 'done' ? (
             <div className="border border-line py-14 text-center">
-              <p className="display text-2xl mb-2">Мессеж илгээгдлээ</p>
-              <p className="text-sm text-stone">Удахгүй холбогдох болно. Баярлалаа.</p>
-              <button onClick={() => setState('idle')} className="btn btn-line mt-6 h-10 px-6 text-xs">Дахин илгээх</button>
+              <p className="display text-2xl mb-2">{C.sentTitle}</p>
+              <p className="text-sm text-stone">{C.sentSub}</p>
+              <button onClick={() => setState('idle')} className="btn btn-line mt-6 h-10 px-6 text-xs">{C.again}</button>
             </div>
           ) : (
             <>
               <div className="grid sm:grid-cols-2 gap-5">
                 <div>
-                  <label className="eyebrow block mb-2">Нэр *</label>
-                  <input required value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Овог Нэр" className={inputCls} />
+                  <label className="eyebrow block mb-2">{C.name}</label>
+                  <input required value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder={C.namePh} className={inputCls} />
                 </div>
                 <div>
-                  <label className="eyebrow block mb-2">И-мэйл</label>
+                  <label className="eyebrow block mb-2">{C.email}</label>
                   <input type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="ta@example.com" className={inputCls} />
                 </div>
               </div>
               <div>
-                <label className="eyebrow block mb-2">Мессеж *</label>
+                <label className="eyebrow block mb-2">{C.msg}</label>
                 <textarea
                   required
                   rows={6}
                   value={form.message}
                   onChange={e => setForm(f => ({ ...f, message: e.target.value }))}
-                  placeholder="Захиалга, бараа, хүргэлт, буцаалт — юуны талаар ч бичиж болно..."
+                  placeholder={C.msgPh}
                   className="w-full border border-line focus:border-ink outline-none px-4 py-3 text-sm bg-transparent resize-none transition-colors"
                 />
               </div>
               {state === 'error' && (
-                <p className="text-xs text-live">Алдаа гарлаа. Доорх холбоосуудаар шууд холбоо барина уу.</p>
+                <p className="text-xs text-live">{C.err}</p>
               )}
               <button
                 type="submit"
@@ -73,7 +76,7 @@ export default function ContactPage() {
               >
                 {state === 'sending'
                   ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" />
-                  : 'Илгээх'
+                  : x.common.send
                 }
               </button>
             </>
@@ -82,7 +85,7 @@ export default function ContactPage() {
 
         <aside className="space-y-8 lg:pt-2">
           <div>
-            <h2 className="display text-xl mb-5">Шууд холбоо барих</h2>
+            <h2 className="display text-xl mb-5">{C.direct}</h2>
             <div className="space-y-4">
               <a href="https://wa.me/97699001234" target="_blank" rel="noopener noreferrer"
                 className="flex items-center gap-4 group">
@@ -100,7 +103,7 @@ export default function ContactPage() {
                   <Phone size={18} className="group-hover:text-ivory transition-colors" />
                 </div>
                 <div>
-                  <p className="text-sm font-medium">Утас</p>
+                  <p className="text-sm font-medium">{C.phone}</p>
                   <p className="text-xs text-stone">+976 9900-1234</p>
                 </div>
               </a>
@@ -120,9 +123,9 @@ export default function ContactPage() {
           </div>
 
           <div className="border-t border-line pt-8">
-            <h2 className="display text-xl mb-4">Ажиллах цаг</h2>
+            <h2 className="display text-xl mb-4">{C.hours}</h2>
             <div className="space-y-2 text-sm text-stone">
-              {[['Даваа–Баасан', '09:00–18:00'], ['Бямба', '10:00–16:00'], ['Ням', 'Амарна']].map(([d, t]) => (
+              {C.week.map(([d, t]) => (
                 <div key={d} className="flex justify-between">
                   <span>{d}</span><span className="text-ink">{t}</span>
                 </div>
