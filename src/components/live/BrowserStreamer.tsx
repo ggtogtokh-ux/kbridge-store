@@ -52,7 +52,11 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
 
     try {
       const pc = new RTCPeerConnection({
-        iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }],
+        iceServers: [
+          { urls: 'stun:stun.cloudflare.com:3478' },
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+        ],
       });
 
       streamRef.current.getTracks().forEach(track => {
@@ -62,13 +66,13 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
 
-      // Wait for ICE gathering
+      // Wait for ICE gathering (5s timeout)
       await new Promise<void>(resolve => {
         if (pc.iceGatheringState === 'complete') { resolve(); return; }
         pc.addEventListener('icegatheringstatechange', () => {
           if (pc.iceGatheringState === 'complete') resolve();
         });
-        setTimeout(resolve, 3000); // 3s timeout fallback
+        setTimeout(resolve, 5000);
       });
 
       const res = await fetch(whipUrl, {
@@ -79,24 +83,32 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
 
       if (!res.ok) throw new Error(`WHIP ${res.status}: ${await res.text()}`);
 
+      // Parse Cloudflare TURN servers from Link header and restart ICE with them
+      const linkHeader = res.headers.get('Link') ?? '';
+      const turnServers = parseLinkIceServers(linkHeader);
+      if (turnServers.length > 0) {
+        const cfg = pc.getConfiguration();
+        pc.setConfiguration({ ...cfg, iceServers: [...(cfg.iceServers ?? []), ...turnServers] });
+        pc.restartIce();
+      }
+
       const answerSdp = await res.text();
       await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
 
-      // Wait for actual WebRTC media connection (ICE + DTLS handshake)
+      // Wait for ICE + DTLS handshake (30s)
       await new Promise<void>((resolve, reject) => {
         if (pc.connectionState === 'connected') { resolve(); return; }
         const timer = setTimeout(
-          () => reject(new Error('WebRTC холболт 20 секундын дотор тогтоогдсонгүй')),
-          20000
+          () => reject(new Error('Cloudflare-тай холбогдох боломжгүй байна. Сүлжээний тохиргоог шалгаад дахин оролдоно уу.')),
+          30000
         );
         pc.onconnectionstatechange = () => {
-          console.log('[WHIP] connectionState:', pc.connectionState);
           if (pc.connectionState === 'connected') {
             clearTimeout(timer);
             resolve();
           } else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
             clearTimeout(timer);
-            reject(new Error('WebRTC connection failed: ' + pc.connectionState));
+            reject(new Error('WebRTC холболт тогтоогдсонгүй. VPN эсвэл корпорацийн сүлжээ ашиглаж байвал унтраагаад дахин оролдоно уу.'));
           }
         };
       });
@@ -117,6 +129,22 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
       setError(msg);
       setStatus('error');
     }
+  }
+
+  function parseLinkIceServers(link: string): RTCIceServer[] {
+    if (!link) return [];
+    const servers: RTCIceServer[] = [];
+    for (const part of link.split(/,\s*(?=<)/)) {
+      const urlMatch = part.match(/^<([^>]+)>/);
+      if (!urlMatch || !/^(stun|turn|turns):/.test(urlMatch[1])) continue;
+      const server: RTCIceServer = { urls: urlMatch[1] };
+      const user = part.match(/username="([^"]+)"/);
+      const cred = part.match(/credential="([^"]+)"/);
+      if (user) server.username = user[1];
+      if (cred) server.credential = cred[1];
+      servers.push(server);
+    }
+    return servers;
   }
 
   function stopStreaming() {
