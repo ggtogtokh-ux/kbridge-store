@@ -6,42 +6,7 @@ import { lives as catalogLives, fmtSchedule, type LiveSession } from '@/lib/cata
 import LiveCard from '@/components/ui/LiveCard';
 import { useI18n } from '@/lib/i18n';
 import { supabase } from '@/lib/auth';
-
-const DEFAULT_IMG = 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200&q=85&auto=format&fit=crop';
-
-function ytThumbnail(url: string): string | null {
-  const match = url.match(/(?:v=|youtu\.be\/|\/live\/)([^&?/]+)/);
-  const id = match?.[1];
-  return id ? `https://img.youtube.com/vi/${id}/maxresdefault.jpg` : null;
-}
-
-function cfThumbnail(cfInputId: string): string {
-  return `https://videodelivery.net/${cfInputId}/thumbnails/thumbnail.jpg`;
-}
-
-function mapRow(row: Record<string, unknown>): LiveSession {
-  const streamUrl = (row.stream_url as string) ?? undefined;
-  const cfInputId = row.cf_input_id as string | undefined;
-  // WebRTC (browser) broadcasts have no Cloudflare thumbnail
-  const img = cfInputId && !/\/webRTC\/play/i.test(streamUrl ?? '')
-    ? cfThumbnail(cfInputId)
-    : (streamUrl && ytThumbnail(streamUrl)) ?? DEFAULT_IMG;
-  return {
-    id: row.id as string,
-    title: {
-      mn: (row.title as string) ?? 'Лайв',
-      ko: (row.title_ko as string) ?? (row.title as string) ?? '라이브',
-      en: (row.title as string) ?? 'Live',
-    },
-    host: (row.host_name as string) ?? 'KBridge',
-    hostAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=120',
-    viewers: (row.viewer_count as number) ?? 0,
-    img,
-    status: (row.status as LiveSession['status']) ?? 'live',
-    productIds: (row.product_ids as string[]) ?? [],
-    streamUrl,
-  };
-}
+import { mapLiveRow } from '@/lib/liveSessions';
 
 export default function LivePage() {
   const { d, pick } = useI18n();
@@ -61,10 +26,10 @@ export default function LivePage() {
         .order('created_at', { ascending: false })
         .then(({ data, error }) => {
           if (error) { console.error('[LivePage] Supabase error:', error.message, error.code); return; }
-          if (data && data.length > 0) {
+          if (data) {
             const catalogIds = new Set(catalogLives.map((l) => l.id));
             const fresh = (data as Record<string, unknown>[])
-              .map(mapRow)
+              .map(mapLiveRow)
               .filter((l) => !catalogIds.has(l.id));
             setDbLives(fresh);
           }
@@ -76,7 +41,10 @@ export default function LivePage() {
     return () => clearInterval(id);
   }, []);
 
-  const allLives = [...dbLives, ...catalogLives];
+  // Demo (catalog) lives are only shown while there is no real live on air
+  const realLiveCount = dbLives.filter((l) => l.status === 'live').length;
+  const demo = realLiveCount > 0 ? catalogLives.filter((l) => l.status !== 'live') : catalogLives;
+  const allLives = [...dbLives, ...demo];
   const now = allLives.filter((l) => l.status === 'live').sort((a, b) => b.viewers - a.viewers);
   const [featured, ...rest] = now;
   const upcoming = allLives.filter((l) => l.status === 'upcoming');

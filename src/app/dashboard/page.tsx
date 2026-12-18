@@ -864,6 +864,21 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
     onClose();
   }
 
+  // Browser broadcast → full-screen studio (Instagram/TikTok style)
+  if (step === 'streaming' && source === 'browser' && whipUrl) {
+    return (
+      <BrowserStreamer
+        whipUrl={whipUrl}
+        sessionId={liveId}
+        title={title}
+        watchUrl={watchUrl}
+        rtmpsUrl={rtmpsUrl}
+        rtmpsKey={rtmpsKey}
+        onEnd={handleEnd}
+      />
+    );
+  }
+
   return (
     <ModalShell title={step === 'setup' ? 'Лайв тохиргоо' : '🔴 Лайв явагдаж байна'} onClose={step === 'streaming' ? handleEnd : onClose}>
       {step === 'setup' ? (

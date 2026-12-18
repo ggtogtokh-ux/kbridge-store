@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
+import { isWhepUrl, useWhep } from '@/lib/whep';
 import { Eye } from 'lucide-react';
 import { fmtSchedule, fmtViewers, getProduct, type LiveSession } from '@/lib/catalog';
 import LiveBadge from './LiveBadge';
@@ -13,6 +15,36 @@ function ytCardEmbed(url: string) {
   return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=0&rel=0&playsinline=1&disablekb=1&modestbranding=1`;
 }
 
+/** Muted real-time preview of a browser (WebRTC) live — only connects while the card is on screen. */
+function WhepPreview({ src }: { src: string }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { threshold: 0.35 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const { videoRef, connected } = useWhep(src, visible);
+  return (
+    <div ref={boxRef} className="absolute inset-0">
+      <video
+        ref={videoRef}
+        muted
+        playsInline
+        autoPlay
+        className={`w-full h-full object-cover transition-opacity duration-500 ${connected ? 'opacity-100' : 'opacity-0'}`}
+      />
+      {!connected && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <span className="w-6 h-6 border-2 border-ivory/20 border-t-ivory/80 rounded-full animate-spin" />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Vertical 9:16 tile — the format live sellers actually stream in. */
 export default function LiveCard({ live, large }: { live: LiveSession; large?: boolean }) {
   const { d, pick, lang } = useI18n();
@@ -21,11 +53,16 @@ export default function LiveCard({ live, large }: { live: LiveSession; large?: b
   const sched = live.startsAt ? fmtSchedule(live.startsAt, d.weekdays) : null;
   const title = pick(live.title);
   const embedUrl = live.status === 'live' && live.streamUrl ? ytCardEmbed(live.streamUrl) : null;
+  const whepSrc = live.status === 'live' && isWhepUrl(live.streamUrl) ? live.streamUrl : null;
 
   return (
     <Link href={`/live/${live.id}`} className="group block">
       <div className={`relative ${large ? 'aspect-[4/5]' : 'aspect-[9/14]'} bg-ink overflow-hidden img-zoom`}>
-        {embedUrl ? (
+        {whepSrc ? (
+          <div className="absolute inset-0 bg-ink">
+            <WhepPreview src={whepSrc} />
+          </div>
+        ) : embedUrl ? (
           <iframe
             src={embedUrl}
             className="absolute inset-0 w-full h-full pointer-events-none"

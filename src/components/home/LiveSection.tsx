@@ -6,13 +6,7 @@ import { lives as catalogLives, fmtSchedule, type LiveSession } from '@/lib/cata
 import { useI18n } from '@/lib/i18n';
 import LiveCard from '@/components/ui/LiveCard';
 import SectionHeader from '@/components/ui/SectionHeader';
-import { supabase } from '@/lib/auth';
-
-function ytThumbnail(url: string): string | null {
-  const match = url.match(/(?:v=|youtu\.be\/|\/live\/)([^&?/]+)/);
-  const id = match?.[1];
-  return id ? `https://img.youtube.com/vi/${id}/maxresdefault.jpg` : null;
-}
+import { fetchLiveNow } from '@/lib/liveSessions';
 
 export default function LiveSection() {
   const { d, pick } = useI18n();
@@ -20,52 +14,15 @@ export default function LiveSection() {
   const [dbLives, setDbLives] = useState<LiveSession[]>([]);
 
   useEffect(() => {
-    if (!supabase) return;
-
-    function fetch() {
-      const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
-      supabase!
-        .from('live_sessions')
-        .select('*')
-        .eq('status', 'live')
-        .not('stream_url', 'is', null)
-        .gte('created_at', cutoff)
-        .order('created_at', { ascending: false })
-        .then(({ data, error }) => {
-          if (error) { console.error('[LiveSection] Supabase error:', error.message, error.code); return; }
-          if (!data || data.length === 0) { console.log('[LiveSection] No live sessions in Supabase'); return; }
-        const catalogIds = new Set(catalogLives.map((l) => l.id));
-        const fresh: LiveSession[] = (data as Record<string, unknown>[])
-          .filter((row) => !catalogIds.has(row.id as string))
-          .map((row) => {
-            const streamUrl = (row.stream_url as string) ?? undefined;
-            const cfInputId = row.cf_input_id as string | undefined;
-            // WebRTC (browser) broadcasts have no Cloudflare thumbnail
-            const img = cfInputId && !/\/webRTC\/play/i.test(streamUrl ?? '')
-              ? `https://videodelivery.net/${cfInputId}/thumbnails/thumbnail.jpg`
-              : (streamUrl && ytThumbnail(streamUrl)) ?? 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200';
-            return {
-              id: row.id as string,
-              title: { mn: (row.title as string) ?? 'Лайв', ko: (row.title_ko as string) ?? (row.title as string) ?? '라이브', en: (row.title as string) ?? 'Live' },
-              host: (row.host_name as string) ?? 'KBridge',
-              hostAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=120',
-              viewers: (row.viewer_count as number) ?? 0,
-              img,
-              status: 'live' as const,
-              productIds: (row.product_ids as string[]) ?? [],
-              streamUrl,
-            };
-          });
-        setDbLives(fresh);
-        });
-    }
-
-    fetch();
-    const id = setInterval(fetch, 30000);
-    return () => clearInterval(id);
+    let alive = true;
+    const load = () => fetchLiveNow().then((l) => { if (alive) setDbLives(l); });
+    load();
+    const id = setInterval(load, 30000);
+    return () => { alive = false; clearInterval(id); };
   }, []);
 
-  const catalogNow = catalogLives.filter((l) => l.status === 'live');
+  // Demo lives only while no real broadcast is on air
+  const catalogNow = dbLives.length > 0 ? [] : catalogLives.filter((l) => l.status === 'live');
   const now = [...dbLives, ...catalogNow];
   const next = catalogLives.filter((l) => l.status === 'upcoming').slice(0, 3);
 

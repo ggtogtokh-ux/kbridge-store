@@ -1,49 +1,77 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { Mic, MicOff, Video, VideoOff, SwitchCamera, X, Eye, Link2, Check, AlertCircle, RefreshCw } from 'lucide-react';
 import { getIceServers } from '@/lib/iceServers';
-import { Video, VideoOff, Mic, MicOff, Circle, Square, AlertCircle, RefreshCw } from 'lucide-react';
+import { supabase } from '@/lib/auth';
 
 type Status = 'idle' | 'connecting' | 'live' | 'error';
+type Facing = 'user' | 'environment';
+type ChatMsg = { id: number; user: string; text: string; kind?: string };
 
 type Props = {
   whipUrl: string;
-  onConnected?: () => void;
-  onDisconnected?: () => void;
+  sessionId?: string;
+  title?: string;
+  watchUrl?: string;
+  rtmpsUrl?: string;
+  rtmpsKey?: string;
+  /** Called when the broadcaster ends the live (after confirmation) */
+  onEnd?: () => void;
 };
 
-export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }: Props) {
+const isPortrait = () => typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
+
+function videoConstraints(facing: Facing): MediaTrackConstraints {
+  // Ask for a 9:16 frame on phones held upright, 16:9 otherwise
+  return isPortrait()
+    ? { facingMode: facing, width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 30, max: 30 } }
+    : { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } };
+}
+
+/** Full-screen, Instagram/TikTok-style broadcaster studio (WHIP → Cloudflare Stream). */
+export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, rtmpsUrl, rtmpsKey, onEnd }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const resourceRef = useRef<string | null>(null);
+  const chatBoxRef = useRef<HTMLDivElement>(null);
+  const msgId = useRef(1);
+
   const [status, setStatus] = useState<Status>('idle');
   const [videoOn, setVideoOn] = useState(true);
   const [audioOn, setAudioOn] = useState(true);
+  const [facing, setFacing] = useState<Facing>('user');
   const [error, setError] = useState('');
   const [camReady, setCamReady] = useState(false);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [viewers, setViewers] = useState(0);
+  const [msgs, setMsgs] = useState<ChatMsg[]>([]);
+  const [copied, setCopied] = useState(false);
+  const [showObs, setShowObs] = useState(false);
 
-  const resourceRef = useRef<string | null>(null);
-
+  /* ── camera ── */
   useEffect(() => {
-    initCamera();
+    initCamera('user');
     return () => cleanup();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function initCamera() {
+  async function initCamera(face: Facing = facing) {
     setError('');
     if (typeof window !== 'undefined' && !window.isSecureContext) {
-      setError('Камер ашиглахын тулд сайтыг HTTPS (эсвэл localhost)-оор нээнэ үү.');
+      setError('Камер ашиглахын тулд сайтыг HTTPS-ээр нээнэ үү.');
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError('Энэ браузер камераас лайв хийхийг дэмжихгүй байна. Chrome, Edge эсвэл Safari-н сүүлийн хувилбарыг ашиглана уу.');
+      setError('Энэ браузер камераас лайв хийхийг дэмжихгүй байна. Chrome эсвэл Safari-н сүүлийн хувилбарыг ашиглана уу.');
       return;
     }
     if (streamRef.current) { setCamReady(true); return; }
     try {
       const s = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 }, facingMode: 'user' },
-        audio: { echoCancellation: true, noiseSuppression: true },
+        video: videoConstraints(face),
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
       streamRef.current = s;
       if (videoRef.current) videoRef.current.srcObject = s;
@@ -51,18 +79,39 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
     } catch (e) {
       const name = e instanceof DOMException ? e.name : '';
       setError(
-        name === 'NotAllowedError' ? 'Камер/микрофоны зөвшөөрөл олгогдоогүй байна. Хаягийн мөрний 🔒 дүрс дээр дарж зөвшөөрөөд дахин оролдоно уу.'
+        name === 'NotAllowedError' ? 'Камер/микрофоны зөвшөөрөл олгогдоогүй байна. Браузерын тохиргооноос зөвшөөрөөд дахин оролдоно уу.'
         : name === 'NotFoundError' ? 'Камер эсвэл микрофон олдсонгүй.'
-        : name === 'NotReadableError' ? 'Камерыг өөр програм (Zoom, OBS, өөр таб) ашиглаж байна. Хаагаад дахин оролдоно уу.'
-        : 'Камер/микрофонд нэвтрэх боломжгүй байна. Браузерт зөвшөөрөл олгоно уу.'
+        : name === 'NotReadableError' ? 'Камерыг өөр програм ашиглаж байна. Хаагаад дахин оролдоно уу.'
+        : 'Камер/микрофонд нэвтрэх боломжгүй байна.'
       );
     }
   }
 
+  async function flipCamera() {
+    const next: Facing = facing === 'user' ? 'environment' : 'user';
+    const s = streamRef.current;
+    if (!s) return;
+    try {
+      const fresh = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(next), audio: false });
+      const newTrack = fresh.getVideoTracks()[0];
+      newTrack.enabled = videoOn;
+      const old = s.getVideoTracks()[0];
+      // swap the track on the live connection without renegotiating
+      const sender = pcRef.current?.getSenders().find((x) => x.track?.kind === 'video');
+      if (sender) await sender.replaceTrack(newTrack);
+      if (old) { s.removeTrack(old); old.stop(); }
+      s.addTrack(newTrack);
+      if (videoRef.current) videoRef.current.srcObject = s;
+      setFacing(next);
+    } catch {
+      setError('Камер солих боломжгүй байна (энэ төхөөрөмжид нэг л камер байж магадгүй).');
+    }
+  }
+
+  /* ── WHIP ── */
   function closePeer() {
     pcRef.current?.close();
     pcRef.current = null;
-    // Tell Cloudflare to end the WHIP session (frees the input immediately)
     const resource = resourceRef.current;
     resourceRef.current = null;
     if (resource) fetch(resource, { method: 'DELETE', keepalive: true }).catch(() => {});
@@ -70,7 +119,7 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
 
   function cleanup() {
     closePeer();
-    streamRef.current?.getTracks().forEach(t => t.stop());
+    streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
   }
 
@@ -84,35 +133,26 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
     const pc = new RTCPeerConnection({ iceServers: ice.servers, bundlePolicy: 'max-bundle' });
     pcRef.current = pc;
 
-    // Diagnostics: which local ICE candidate types did the browser produce?
     const candTypes = new Set<string>();
-    pc.addEventListener('icecandidate', ev => {
+    pc.addEventListener('icecandidate', (ev) => {
       const c = ev.candidate;
       if (c) candTypes.add(`${c.type ?? '?'}/${(c.protocol ?? '?').toLowerCase()}`);
     });
     const failMsg = () => {
-      const hasUdp = [...candTypes].some(t => t.endsWith('/udp'));
+      const hasUdp = [...candTypes].some((t) => t.endsWith('/udp'));
       const diag = candTypes.size ? [...candTypes].join(', ') : 'candidate байхгүй';
-      if (!hasUdp) {
-        return `Браузер WebRTC UDP холболтыг хааж байна (${diag}). Brave ашиглаж байвал: brave://settings/privacy → "WebRTC IP handling policy" → "Default" болгоно, эсвэл Chrome/Edge-ээр оролдоно уу.`;
-      }
-      if (!ice.turn) {
-        return `WebRTC холболт тогтоогдсонгүй (${diag}). Таны сүлжээ UDP-г хааж байна. Cloudflare TURN тохируулаагүй байна (CLOUDFLARE_TURN_KEY_ID) — тохируулбал ямар ч сүлжээнд ажиллана. Түр зуур Wi-Fi ↔ мобайл дата сольж туршина уу.`;
-      }
-      return `WebRTC холболт тогтоогдсонгүй (${diag}). TURN relay ч ажиллахгүй байна — сүлжээ эсвэл антивирус 443 портыг хааж байж магадгүй.`;
+      if (!hasUdp) return `Браузер WebRTC UDP холболтыг хааж байна (${diag}). Chrome/Safari ашиглана уу.`;
+      if (!ice.turn) return `WebRTC холболт тогтоогдсонгүй (${diag}). Сүлжээ UDP-г хааж байна — TURN тохируулаагүй байна.`;
+      return `WebRTC холболт тогтоогдсонгүй (${diag}). Wi-Fi ↔ мобайл дата сольж дахин оролдоно уу.`;
     };
 
     try {
-      // WHIP is publish-only → sendonly transceivers
-      streamRef.current.getTracks().forEach(track => {
+      streamRef.current.getTracks().forEach((track) => {
         pc.addTransceiver(track, { direction: 'sendonly', streams: [streamRef.current!] });
       });
 
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-
-      // Wait for ICE gathering (max 2s — Cloudflare doesn't need every candidate)
-      await new Promise<void>(resolve => {
+      await pc.setLocalDescription(await pc.createOffer());
+      await new Promise<void>((resolve) => {
         if (pc.iceGatheringState === 'complete') { resolve(); return; }
         const t = setTimeout(resolve, ice.turn ? 4000 : 2000);
         pc.addEventListener('icegatheringstatechange', () => {
@@ -122,43 +162,26 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
 
       let res: Response;
       try {
-        res = await fetch(whipUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/sdp' },
-          body: pc.localDescription!.sdp,
-        });
+        res = await fetch(whipUrl, { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: pc.localDescription!.sdp });
       } catch {
-        throw new Error('Cloudflare WHIP сервер рүү хүсэлт илгээж чадсангүй. Интернэт холболт, ad-blocker эсвэл firewall-оо шалгана уу.');
+        throw new Error('Cloudflare руу холбогдож чадсангүй. Интернэт холболтоо шалгана уу.');
       }
-
       if (!res.ok) {
         const text = await res.text().catch(() => '');
-        if (res.status === 409) throw new Error('Энэ лайв өөр төхөөрөмж/табаас аль хэдийн дамжуулагдаж байна. Тэр табыг хаагаад дахин оролдоно уу.');
-        if (res.status === 401 || res.status === 403 || res.status === 404) throw new Error('Лайвын WHIP холбоос хүчингүй байна. Энэ цонхыг хаагаад шинэ лайв үүсгэнэ үү.');
+        if (res.status === 409) throw new Error('Энэ лайв өөр төхөөрөмж/табаас аль хэдийн дамжуулагдаж байна.');
+        if (res.status === 401 || res.status === 403 || res.status === 404) throw new Error('Лайвын холбоос хүчингүй байна. Шинэ лайв үүсгэнэ үү.');
         throw new Error(`Cloudflare алдаа (${res.status}) ${text.slice(0, 120)}`);
       }
-
       const location = res.headers.get('Location');
       if (location) resourceRef.current = new URL(location, whipUrl).toString();
+      await pc.setRemoteDescription({ type: 'answer', sdp: await res.text() });
 
-      const answerSdp = await res.text();
-      await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
-
-      // Wait for ICE + DTLS handshake (20s)
       await new Promise<void>((resolve, reject) => {
         if (pc.connectionState === 'connected') { resolve(); return; }
-        const timer = setTimeout(
-          () => reject(new Error(failMsg())),
-          20000
-        );
+        const timer = setTimeout(() => reject(new Error(failMsg())), 20000);
         pc.onconnectionstatechange = () => {
-          if (pc.connectionState === 'connected') {
-            clearTimeout(timer);
-            resolve();
-          } else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
-            clearTimeout(timer);
-            reject(new Error(failMsg()));
-          }
+          if (pc.connectionState === 'connected') { clearTimeout(timer); resolve(); }
+          else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') { clearTimeout(timer); reject(new Error(failMsg())); }
         };
       });
 
@@ -166,136 +189,228 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
         if (pc.connectionState === 'failed') {
           closePeer();
           setStatus('error');
-          setError('Холболт тасарлаа. "Эхлүүлэх" дээр дарж дахин холбогдоно уу.');
-          onDisconnected?.();
+          setError('Холболт тасарлаа. "Дахин холбогдох" дээр дарна уу.');
         }
       };
 
       setStatus('live');
-      onConnected?.();
+      setStartedAt((t) => t ?? Date.now());
     } catch (e) {
       closePeer();
-      const msg = e instanceof Error ? e.message : 'Тодорхойгүй алдаа';
-      setError(msg);
+      setError(e instanceof Error ? e.message : 'Тодорхойгүй алдаа');
       setStatus('error');
     }
   }
 
-  function stopStreaming() {
-    closePeer();
-    setStatus('idle');
-    onDisconnected?.();
-  }
+  /* ── timer ── */
+  useEffect(() => {
+    if (status !== 'live') return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [status]);
 
+  /* ── viewers + chat (read only, broadcaster is not counted) ── */
+  useEffect(() => {
+    if (!supabase || !sessionId) return;
+    const sb = supabase;
+    sb.from('live_chat_messages')
+      .select('user_name, text, kind')
+      .eq('live_id', sessionId)
+      .order('created_at', { ascending: true })
+      .limit(50)
+      .then(({ data }) => {
+        if (data?.length) setMsgs(data.map((r) => ({ id: msgId.current++, user: r.user_name as string, text: r.text as string, kind: r.kind as string })));
+      });
+    const ch = sb
+      .channel(`live-room-${sessionId}`, { config: { broadcast: { self: false } } })
+      .on('broadcast', { event: 'chat' }, ({ payload }) => {
+        setMsgs((m) => [...m.slice(-60), { id: msgId.current++, user: payload.userName as string, text: payload.text as string }]);
+      })
+      .on('presence', { event: 'sync' }, () => setViewers(Object.keys(ch.presenceState()).length))
+      .subscribe();
+    return () => { ch.unsubscribe(); };
+  }, [sessionId]);
+
+  useEffect(() => {
+    chatBoxRef.current?.scrollTo({ top: chatBoxRef.current.scrollHeight, behavior: 'smooth' });
+  }, [msgs]);
+
+  /* ── controls ── */
   function toggleVideo() {
-    streamRef.current?.getVideoTracks().forEach(t => { t.enabled = !videoOn; });
-    setVideoOn(v => !v);
+    streamRef.current?.getVideoTracks().forEach((t) => { t.enabled = !videoOn; });
+    setVideoOn((v) => !v);
+  }
+  function toggleAudio() {
+    streamRef.current?.getAudioTracks().forEach((t) => { t.enabled = !audioOn; });
+    setAudioOn((a) => !a);
+  }
+  function copyLink() {
+    if (!watchUrl) return;
+    if (navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)) {
+      navigator.share({ title: title ?? 'KBridge Live', url: watchUrl }).catch(() => {});
+      return;
+    }
+    navigator.clipboard.writeText(watchUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+  function end() {
+    if (status === 'live' && !confirm('Лайвыг дуусгах уу?')) return;
+    cleanup();
+    setStatus('idle');
+    onEnd?.();
   }
 
-  function toggleAudio() {
-    streamRef.current?.getAudioTracks().forEach(t => { t.enabled = !audioOn; });
-    setAudioOn(a => !a);
-  }
+  // lock page scroll while the studio is open
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, []);
+
+  const elapsed = startedAt ? Math.max(0, Math.floor((now - startedAt) / 1000)) : 0;
+  const hh = Math.floor(elapsed / 3600);
+  const clock = `${hh ? `${hh}:` : ''}${String(Math.floor((elapsed % 3600) / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`;
+  const ctrl = 'w-12 h-12 rounded-full flex items-center justify-center backdrop-blur-md transition-colors active:scale-90';
 
   return (
-    <div className="space-y-3">
-      {/* Camera preview */}
-      <div className="relative aspect-video bg-ink rounded overflow-hidden">
+    <div className="fixed inset-0 z-[100] bg-black text-ivory flex items-center justify-center" style={{ height: '100dvh' }}>
+      {/* 9:16 stage — full screen on phones, centered column on desktop */}
+      <div className="relative h-full w-full sm:w-auto sm:aspect-[9/16] overflow-hidden bg-ink">
         <video
           ref={videoRef}
           autoPlay
           muted
           playsInline
-          className="w-full h-full object-cover"
-          style={{ transform: 'scaleX(-1)' }}
+          className="absolute inset-0 w-full h-full object-cover"
+          style={{ transform: facing === 'user' ? 'scaleX(-1)' : undefined }}
         />
-
         {!videoOn && (
-          <div className="absolute inset-0 bg-ink flex items-center justify-center">
-            <VideoOff size={28} className="text-ivory/30" />
+          <div className="absolute inset-0 bg-ink flex flex-col items-center justify-center gap-2 text-ivory/50">
+            <VideoOff size={34} /> <span className="text-xs">Камер унтарсан</span>
           </div>
         )}
-
         {!camReady && !error && (
-          <div className="absolute inset-0 bg-ink flex flex-col items-center justify-center gap-2">
-            <div className="w-6 h-6 border-2 border-ivory/20 border-t-ivory rounded-full animate-spin" />
-            <p className="text-ivory/50 text-xs">Камер асааж байна...</p>
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
+            <div className="w-8 h-8 border-2 border-ivory/20 border-t-ivory rounded-full animate-spin" />
+            <p className="text-ivory/60 text-xs">Камер асааж байна…</p>
           </div>
         )}
+        <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/60 to-transparent pointer-events-none" />
+        <div className="absolute inset-x-0 bottom-0 h-[50%] bg-gradient-to-t from-black/75 to-transparent pointer-events-none" />
 
+        {/* top bar */}
+        <div className="absolute top-0 inset-x-0 pt-[max(env(safe-area-inset-top),12px)] px-3 flex items-center gap-2">
+          {status === 'live' ? (
+            <>
+              <span className="flex items-center gap-1.5 bg-live rounded px-2.5 py-1 text-[11px] font-bold tracking-[0.15em]">
+                <span className="w-1.5 h-1.5 rounded-full bg-ivory animate-pulse" /> LIVE
+              </span>
+              <span className="bg-black/40 backdrop-blur-md rounded px-2 py-1 text-[12px] tabular-nums">{clock}</span>
+              <span className="flex items-center gap-1 bg-black/40 backdrop-blur-md rounded px-2 py-1 text-[12px] tabular-nums">
+                <Eye size={13} /> {viewers}
+              </span>
+            </>
+          ) : (
+            <span className="bg-black/40 backdrop-blur-md rounded-full px-3 py-1.5 text-[12px] truncate max-w-[60%]">{title || 'Лайв'}</span>
+          )}
+          <div className="flex-1" />
+          {watchUrl && (
+            <button onClick={copyLink} className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center" aria-label="Линк хуваалцах">
+              {copied ? <Check size={17} className="text-emerald-400" /> : <Link2 size={17} />}
+            </button>
+          )}
+          <button onClick={end} className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center" aria-label="Хаах">
+            <X size={20} />
+          </button>
+        </div>
+
+        {/* status / errors */}
         {status === 'connecting' && (
-          <div className="absolute inset-0 bg-ink/70 flex flex-col items-center justify-center gap-2">
-            <div className="w-6 h-6 border-2 border-ivory/20 border-t-ivory rounded-full animate-spin" />
-            <p className="text-ivory/70 text-xs tracking-widest">ХОЛБОГДОЖ БАЙНА...</p>
+          <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center gap-3">
+            <div className="w-10 h-10 border-2 border-ivory/20 border-t-ivory rounded-full animate-spin" />
+            <p className="text-sm tracking-wide">Холбогдож байна…</p>
+          </div>
+        )}
+        {error && (
+          <div className="absolute top-[calc(max(env(safe-area-inset-top),12px)+56px)] inset-x-3 bg-black/70 backdrop-blur-md border border-live/40 rounded-xl p-3 text-[12.5px] leading-relaxed flex gap-2">
+            <AlertCircle size={15} className="shrink-0 mt-0.5 text-live" />
+            <span className="flex-1">{error}</span>
           </div>
         )}
 
+        {/* chat feed */}
         {status === 'live' && (
-          <div className="absolute top-2 left-2 flex items-center gap-1.5 bg-live px-2.5 py-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-ivory animate-pulse" />
-            <span className="text-[10px] text-ivory font-bold tracking-[0.2em]">LIVE</span>
+          <div
+            ref={chatBoxRef}
+            className="absolute left-3 right-20 bottom-[calc(env(safe-area-inset-bottom)+110px)] max-h-[32vh] overflow-y-auto no-scrollbar space-y-1.5 [mask-image:linear-gradient(to_bottom,transparent,black_25%)] pt-6"
+          >
+            {msgs.length === 0 && (
+              <p className="inline-block bg-black/35 backdrop-blur-sm rounded-2xl px-3 py-1.5 text-[12.5px] text-ivory/70">Үзэгчдийн сэтгэгдэл энд харагдана</p>
+            )}
+            {msgs.map((m) => (
+              <div key={m.id} className="fade-up">
+                {m.kind === 'order' ? (
+                  <p className="inline-block bg-gold/90 text-ink rounded-2xl px-3 py-1.5 text-[13px] font-medium">🛍 {m.user} захиалга өглөө: {m.text}</p>
+                ) : (
+                  <p className="inline-block bg-black/35 backdrop-blur-sm rounded-2xl px-3 py-1.5 text-[13.5px] leading-snug">
+                    <span className="font-semibold text-ivory/70 mr-1.5">{m.user}</span>{m.text}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* bottom controls */}
+        <div className="absolute inset-x-0 bottom-0 pb-[max(env(safe-area-inset-bottom),18px)] px-5">
+          <div className="flex items-center justify-between">
+            <button onClick={toggleAudio} className={`${ctrl} ${audioOn ? 'bg-black/40' : 'bg-live'}`} aria-label="Микрофон">
+              {audioOn ? <Mic size={20} /> : <MicOff size={20} />}
+            </button>
+            <button onClick={toggleVideo} className={`${ctrl} ${videoOn ? 'bg-black/40' : 'bg-live'}`} aria-label="Камер">
+              {videoOn ? <Video size={20} /> : <VideoOff size={20} />}
+            </button>
+
+            {status === 'live' ? (
+              <button onClick={end} className="h-14 px-7 rounded-full bg-live text-[14px] font-semibold active:scale-95 transition-transform">
+                Дуусгах
+              </button>
+            ) : (
+              <button
+                onClick={camReady ? startStreaming : () => initCamera()}
+                disabled={status === 'connecting'}
+                className="w-[74px] h-[74px] rounded-full border-4 border-ivory flex items-center justify-center active:scale-95 transition-transform disabled:opacity-50"
+                aria-label="Лайв эхлүүлэх"
+              >
+                <span className="w-[58px] h-[58px] rounded-full bg-live flex items-center justify-center text-[11px] font-bold tracking-wider">
+                  {status === 'error' ? <RefreshCw size={20} /> : 'LIVE'}
+                </span>
+              </button>
+            )}
+
+            <button onClick={flipCamera} className={`${ctrl} bg-black/40`} aria-label="Камер солих">
+              <SwitchCamera size={20} />
+            </button>
+            {rtmpsKey ? (
+              <button onClick={() => setShowObs((v) => !v)} className={`${ctrl} bg-black/40 text-[10px] font-bold`} aria-label="OBS">OBS</button>
+            ) : <span className="w-12" />}
+          </div>
+          {status !== 'live' && (
+            <p className="text-center text-[11.5px] text-ivory/60 mt-3">
+              {status === 'error' ? 'Дахин холбогдох' : 'Товчийг дарж лайваа эхлүүлнэ үү'}
+            </p>
+          )}
+        </div>
+
+        {showObs && rtmpsKey && (
+          <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+120px)] bg-black/80 backdrop-blur-md rounded-xl p-4 text-xs space-y-2">
+            <p className="font-semibold">OBS-ээр холбох</p>
+            <div><p className="text-ivory/50 mb-0.5">Server</p><code className="break-all">{rtmpsUrl}</code></div>
+            <div><p className="text-ivory/50 mb-0.5">Stream Key</p><code className="break-all">{rtmpsKey}</code></div>
           </div>
         )}
       </div>
-
-      {/* Controls */}
-      <div className="flex items-center gap-2">
-        <button
-          onClick={toggleVideo}
-          title={videoOn ? 'Камер унтраах' : 'Камер асаах'}
-          className={`w-9 h-9 flex items-center justify-center border transition-colors ${
-            !videoOn ? 'border-live text-live bg-live/10' : 'border-line text-stone hover:text-ink'
-          }`}
-        >
-          {videoOn ? <Video size={15} strokeWidth={1.5} /> : <VideoOff size={15} strokeWidth={1.5} />}
-        </button>
-
-        <button
-          onClick={toggleAudio}
-          title={audioOn ? 'Микрофон унтраах' : 'Микрофон асаах'}
-          className={`w-9 h-9 flex items-center justify-center border transition-colors ${
-            !audioOn ? 'border-live text-live bg-live/10' : 'border-line text-stone hover:text-ink'
-          }`}
-        >
-          {audioOn ? <Mic size={15} strokeWidth={1.5} /> : <MicOff size={15} strokeWidth={1.5} />}
-        </button>
-
-        {(status === 'error' || (!camReady && !!error)) && (
-          <button
-            onClick={camReady ? startStreaming : initCamera}
-            title="Дахин оролдох"
-            className="w-9 h-9 flex items-center justify-center border border-line text-stone hover:text-ink transition-colors"
-          >
-            <RefreshCw size={14} strokeWidth={1.5} />
-          </button>
-        )}
-
-        <div className="flex-1" />
-
-        {status === 'live' ? (
-          <button
-            onClick={stopStreaming}
-            className="flex items-center gap-1.5 h-9 px-4 bg-live text-ivory text-[10px] tracking-[0.2em] uppercase hover:bg-live/80 transition-colors"
-          >
-            <Square size={11} /> Зогсоох
-          </button>
-        ) : (
-          <button
-            onClick={startStreaming}
-            disabled={!camReady || status === 'connecting'}
-            title={!camReady ? 'Камер бэлэн болоогүй байна' : undefined}
-            className="flex items-center gap-1.5 h-9 px-4 bg-ink text-ivory text-[10px] tracking-[0.2em] uppercase hover:bg-ink/80 transition-colors disabled:opacity-40"
-          >
-            <Circle size={11} className="fill-live text-live" /> Эхлүүлэх
-          </button>
-        )}
-      </div>
-
-      {error && (
-        <p className="text-xs text-live flex items-start gap-1.5 leading-relaxed">
-          <AlertCircle size={12} className="shrink-0 mt-0.5" /> {error}
-        </p>
-      )}
     </div>
   );
 }

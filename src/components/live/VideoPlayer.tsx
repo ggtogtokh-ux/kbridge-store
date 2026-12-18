@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { getIceServers } from '@/lib/iceServers';
+import { isWhepUrl, useWhep } from '@/lib/whep';
 import { Volume2, VolumeX, Maximize2, Wifi, WifiOff } from 'lucide-react';
 
 type Props = {
@@ -17,11 +17,6 @@ function isYouTube(url: string) {
 
 function isFacebook(url: string) {
   return url.includes('facebook.com') || url.includes('fb.watch');
-}
-
-/** Cloudflare WebRTC (WHEP) playback URL — used for browser (WHIP) broadcasts */
-function isWhep(url: string) {
-  return /\/webRTC\/play(\b|$|\?)/i.test(url);
 }
 
 function isCloudflare(url: string) {
@@ -83,7 +78,7 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
   }, [externalMuted]);
 
   useEffect(() => {
-    if (!src || isWhep(src) || isYouTube(src) || isFacebook(src) || isCloudflare(src)) return;
+    if (!src || isWhepUrl(src) || isYouTube(src) || isFacebook(src) || isCloudflare(src)) return;
     let hls: import('hls.js').default | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let destroyed = false;
@@ -137,7 +132,7 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
   }, [src]);
 
   // Cloudflare WebRTC (WHEP) — browser broadcasts
-  if (src && isWhep(src)) {
+  if (src && isWhepUrl(src)) {
     return <WhepPlayer src={src} poster={poster} isLive={isLive} externalMuted={externalMuted} />;
   }
 
@@ -237,130 +232,37 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
 
 /* ── WHEP (WebRTC) player for Cloudflare browser broadcasts ── */
 function WhepPlayer({ src, poster, isLive, externalMuted }: { src: string; poster?: string; isLive?: boolean; externalMuted?: boolean }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [muted, setMuted] = useState(true);
-  const [connected, setConnected] = useState(false);
+  const { videoRef, connected } = useWhep(src);
+  const [localMuted, setLocalMuted] = useState(true);
+  const muted = externalMuted === undefined ? localMuted : externalMuted !== false;
 
   useEffect(() => {
-    if (externalMuted === undefined) return;
-    const m = externalMuted !== false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMuted(m);
-    if (videoRef.current) {
-      videoRef.current.muted = m;
-      if (!m) videoRef.current.play().catch(() => {});
-    }
-  }, [externalMuted]);
-
-  useEffect(() => {
-    let pc: RTCPeerConnection | null = null;
-    let resource: string | null = null;
-    let retry: ReturnType<typeof setTimeout> | null = null;
-    let destroyed = false;
-
-    function teardown() {
-      pc?.close();
-      pc = null;
-      if (resource) fetch(resource, { method: 'DELETE', keepalive: true }).catch(() => {});
-      resource = null;
-    }
-
-    function scheduleRetry() {
-      if (destroyed || retry) return;
-      setConnected(false);
-      teardown();
-      retry = setTimeout(() => { retry = null; connect(); }, 5000);
-    }
-
-    async function connect() {
-      if (destroyed) return;
-      try {
-        const ice = await getIceServers();
-        if (destroyed) return;
-        const conn = new RTCPeerConnection({ iceServers: ice.servers, bundlePolicy: 'max-bundle' });
-        pc = conn;
-        conn.addTransceiver('video', { direction: 'recvonly' });
-        conn.addTransceiver('audio', { direction: 'recvonly' });
-        const ms = new MediaStream();
-        conn.ontrack = ev => {
-          ms.addTrack(ev.track);
-          if (videoRef.current && videoRef.current.srcObject !== ms) {
-            videoRef.current.srcObject = ms;
-            videoRef.current.play().catch(() => {});
-          }
-        };
-        conn.onconnectionstatechange = () => {
-          if (conn.connectionState === 'connected') setConnected(true);
-          if (conn.connectionState === 'failed' || conn.connectionState === 'disconnected') scheduleRetry();
-        };
-
-        await conn.setLocalDescription(await conn.createOffer());
-        await new Promise<void>(resolve => {
-          if (conn.iceGatheringState === 'complete') return resolve();
-          const t = setTimeout(resolve, ice.turn ? 4000 : 2000);
-          conn.addEventListener('icegatheringstatechange', () => {
-            if (conn.iceGatheringState === 'complete') { clearTimeout(t); resolve(); }
-          });
-        });
-        if (destroyed) return teardown();
-
-        const res = await fetch(src, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/sdp' },
-          body: conn.localDescription!.sdp,
-        });
-        // Stream not started yet (or ended) → keep polling
-        if (!res.ok) return scheduleRetry();
-        const loc = res.headers.get('Location');
-        if (loc) resource = new URL(loc, src).toString();
-        await conn.setRemoteDescription({ type: 'answer', sdp: await res.text() });
-      } catch {
-        scheduleRetry();
-      }
-    }
-
-    connect();
-    return () => {
-      destroyed = true;
-      if (retry) clearTimeout(retry);
-      teardown();
-    };
-  }, [src]);
+    const v = videoRef.current;
+    if (!v) return;
+    v.muted = muted;
+    if (!muted) v.play().catch(() => {});
+  }, [muted, videoRef]);
 
   return (
     <div className="relative w-full h-full bg-ink group">
       {!connected && poster && (
-        <img src={poster} alt="" className="absolute inset-0 w-full h-full object-cover kenburns" />
+        <img src={poster} alt="" className="absolute inset-0 w-full h-full object-cover opacity-60" />
       )}
-      <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover" muted={muted} playsInline autoPlay />
+      <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover" muted playsInline autoPlay />
       {!connected && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink/60">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink/50">
           <div className="w-8 h-8 border-2 border-ivory/20 border-t-ivory rounded-full animate-spin" />
-          <p className="text-ivory/60 text-xs tracking-widest uppercase">{isLive ? 'Stream холбож байна…' : 'Stream эхлээгүй байна'}</p>
+          <p className="text-ivory/70 text-xs tracking-widest uppercase">{isLive ? 'Stream холбож байна…' : 'Stream эхлээгүй байна'}</p>
         </div>
       )}
-      {connected && (
-        <div className="absolute bottom-0 inset-x-0 p-4 flex items-center justify-between bg-gradient-to-t from-ink/60 to-transparent">
-          <div className="flex items-center gap-2">
-            <Wifi size={14} className="text-live" />
-            {isLive && <span className="text-[10px] text-ivory/70 tracking-widest uppercase">Live</span>}
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => {
-                const m = !muted;
-                setMuted(m);
-                if (videoRef.current) { videoRef.current.muted = m; if (!m) videoRef.current.play().catch(() => {}); }
-              }}
-              className="text-ivory/80 hover:text-ivory transition-colors"
-            >
-              {muted ? <VolumeX size={18} strokeWidth={1.5} /> : <Volume2 size={18} strokeWidth={1.5} />}
-            </button>
-            <button onClick={() => videoRef.current?.requestFullscreen()} className="text-ivory/80 hover:text-ivory transition-colors">
-              <Maximize2 size={16} strokeWidth={1.5} />
-            </button>
-          </div>
-        </div>
+      {connected && externalMuted === undefined && (
+        <button
+          onClick={() => setLocalMuted(m => !m)}
+          className="absolute bottom-4 right-4 w-10 h-10 rounded-full bg-ink/50 backdrop-blur flex items-center justify-center text-ivory"
+          aria-label="Дуу"
+        >
+          {muted ? <VolumeX size={18} strokeWidth={1.5} /> : <Volume2 size={18} strokeWidth={1.5} />}
+        </button>
       )}
     </div>
   );

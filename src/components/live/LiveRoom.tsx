@@ -14,7 +14,16 @@ import { createOrder } from '@/lib/db';
 
 type Msg = { id: number; user: string; text: string; kind?: 'order' | 'host' };
 
-export default function LiveRoom({ live, items, others }: { live: LiveSession; items: Product[]; others: LiveSession[] }) {
+type RoomProps = {
+  live: LiveSession;
+  items: Product[];
+  others: LiveSession[];
+  /** Full-screen vertical (TikTok/Instagram style) layout for phones */
+  immersive?: boolean;
+  onClose?: () => void;
+};
+
+export default function LiveRoom({ live, items, others, immersive, onClose }: RoomProps) {
   const { add } = useCart();
   const { d, pick } = useI18n();
   const { user } = useAuth();
@@ -196,7 +205,13 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
 
   const endLive = async () => {
     if (!supabase || !confirm('Лайвыг дуусгах уу?')) return;
-    await supabase.from('live_sessions').update({ status: 'replay', ended_at: new Date().toISOString() }).eq('id', live.id);
+    const token = (await supabase.auth.getSession()).data.session?.access_token;
+    const res = await fetch('/api/live/end', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ sessionId: live.id }),
+    }).catch(() => null);
+    if (!res?.ok) await supabase.from('live_sessions').update({ status: 'replay', ended_at: new Date().toISOString() }).eq('id', live.id);
     router.push('/live');
   };
 
@@ -230,6 +245,392 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
   const mm = String(Math.floor(secs / 60)).padStart(2, '0');
   const ss = String(secs % 60).padStart(2, '0');
   const sched = live.startsAt ? fmtSchedule(live.startsAt, d.weekdays) : null;
+
+  const overlays = (
+    <>
+      {/* ── Product Sheet (mobile bottom drawer) ── */}
+      {showSheet && (
+        <div className="fixed inset-0 z-[80] flex flex-col justify-end">
+          <div className="absolute inset-0 bg-ink/50" onClick={() => { setShowSheet(false); setSheetProduct(null); }} />
+          <div className="relative bg-ivory rounded-t-2xl max-h-[80vh] flex flex-col z-10">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-line">
+              {sheetProduct ? (
+                <button onClick={() => setSheetProduct(null)} className="flex items-center gap-1 text-sm text-stone">
+                  <ChevronLeft size={16} /> {t.backToList}
+                </button>
+              ) : (
+                <span className="text-sm font-medium">{t.liveProducts(items.length)}</span>
+              )}
+              <button onClick={() => { setShowSheet(false); setSheetProduct(null); }}><X size={18} className="text-stone" /></button>
+            </div>
+
+            {!sheetProduct ? (
+              /* Product list */
+              <div className="overflow-y-auto flex-1 divide-y divide-line">
+                {items.map((item, i) => (
+                  <button
+                    key={item.id}
+                    onClick={() => setSheetProduct(item)}
+                    className="w-full flex items-center gap-4 px-5 py-4 hover:bg-sand/50 transition-colors text-left"
+                  >
+                    <span className="w-7 h-7 rounded-full bg-gold flex items-center justify-center text-[11px] font-bold text-ink shrink-0">
+                      #{i + 1}
+                    </span>
+                    <div className="w-14 h-[72px] bg-sand overflow-hidden shrink-0">
+                      {item.img && <img src={item.img} alt="" className="w-full h-full object-cover" />}
+                    </div>
+                    <div className="flex-1 min-w-0 text-left">
+                      <p className="text-[13px] font-medium truncate">{item.name}</p>
+                      <p className="text-[13px] tabular-nums mt-1">{fmtPrice(item.price)}</p>
+                      {item.orig && <p className="text-[11px] text-mute line-through">{fmtPrice(item.orig)}</p>}
+                      {item.freeShipping && <p className="text-[10px] text-emerald-600 mt-0.5">{t.freeShipping}</p>}
+                    </div>
+                    <ChevronRight size={16} className="text-mute shrink-0" />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              /* Product detail */
+              <div className="overflow-y-auto flex-1">
+                <div className="aspect-square bg-sand max-h-64 overflow-hidden">
+                  {sheetProduct.img && <img src={sheetProduct.img} alt={sheetProduct.name} className="w-full h-full object-cover" />}
+                </div>
+                <div className="p-5 space-y-3">
+                  <p className="text-[11px] text-stone uppercase tracking-widest">{sheetProduct.brand}</p>
+                  <h3 className="display text-2xl">{sheetProduct.name}</h3>
+                  <div className="flex items-baseline gap-3">
+                    <span className="text-xl tabular-nums text-live font-medium">
+                      {fmtPrice(isLive && live.livePrices?.[sheetProduct.id] ? (live.livePrices[sheetProduct.id] ?? sheetProduct.price) : sheetProduct.price)}
+                    </span>
+                    {(isLive && live.livePrices?.[sheetProduct.id])
+                      ? <span className="text-sm text-mute line-through">{fmtPrice(sheetProduct.price)}</span>
+                      : sheetProduct.orig && <span className="text-sm text-mute line-through">{fmtPrice(sheetProduct.orig)}</span>
+                    }
+                  </div>
+                  {sheetProduct.freeShipping && (
+                    <p className="text-xs text-emerald-600 flex items-center gap-1"><Check size={12} /> {t.freeShipping}</p>
+                  )}
+                  <p className="text-xs text-stone">{t.stock(sheetProduct.stock)}</p>
+                </div>
+                <div className="px-5 pb-8 flex gap-3">
+                  <button
+                    onClick={() => { buy(sheetProduct); setShowSheet(false); setSheetProduct(null); }}
+                    className="flex-1 btn btn-line h-12 text-sm"
+                  >
+                    {t.add}
+                  </button>
+                  <button
+                    onClick={() => { setOrderProduct(sheetProduct); setShowSheet(false); setSheetProduct(null); }}
+                    className="flex-1 btn btn-ink h-12 text-sm"
+                  >
+                    {t.buyNow}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Order Modal ── */}
+      {orderProduct && (
+        <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center">
+          <div className="absolute inset-0 bg-ink/50" onClick={() => { if (!ordering) { setOrderProduct(null); setOrderDone(false); } }} />
+          <div className="relative bg-ivory w-full sm:max-w-md sm:mx-4 max-h-[90vh] overflow-y-auto z-10">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-line">
+              <span className="text-sm font-medium">{t.placeOrder}</span>
+              {!ordering && <button onClick={() => { setOrderProduct(null); setOrderDone(false); }}><X size={18} className="text-stone" /></button>}
+            </div>
+            {orderDone ? (
+              <div className="p-8 text-center">
+                <div className="w-14 h-14 rounded-full bg-emerald-50 flex items-center justify-center mx-auto mb-4">
+                  <Check size={28} className="text-emerald-500" />
+                </div>
+                <p className="display text-xl mb-2">Захиалга илгээгдлээ</p>
+                <p className="text-sm text-stone mb-6">Захиалга хүлээн авлаа. Удахгүй холбогдох болно.</p>
+                <button onClick={() => { setOrderProduct(null); setOrderDone(false); }} className="btn btn-ink h-11 px-8 text-sm">Хаах</button>
+              </div>
+            ) : (
+              <div className="p-5 space-y-4">
+                <div className="flex items-center gap-4 p-3 bg-sand">
+                  {orderProduct.img && <img src={orderProduct.img} alt="" className="w-14 h-[72px] object-cover shrink-0" />}
+                  <div>
+                    <p className="text-xs text-stone">{orderProduct.brand}</p>
+                    <p className="text-sm font-medium">{orderProduct.name}</p>
+                    <div className="flex items-baseline gap-2 mt-0.5">
+                      <p className="text-sm tabular-nums text-live">{fmtPrice(orderLivePrice)}</p>
+                      {orderLivePrice !== orderProduct.price && (
+                        <p className="text-xs text-mute line-through tabular-nums">{fmtPrice(orderProduct.price)}</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-3">
+                  <div>
+                    <label className="eyebrow block mb-1.5">{t.formName}</label>
+                    <input
+                      value={orderForm.name}
+                      onChange={e => setOrderForm(f => ({ ...f, name: e.target.value }))}
+                      placeholder={t.namePlaceholder}
+                      className="w-full border border-line focus:border-ink outline-none px-3 h-10 text-sm bg-transparent"
+                    />
+                  </div>
+                  <div>
+                    <label className="eyebrow block mb-1.5">{t.formPhone}</label>
+                    <input
+                      value={orderForm.phone}
+                      onChange={e => setOrderForm(f => ({ ...f, phone: e.target.value }))}
+                      placeholder={t.phonePlaceholder}
+                      className="w-full border border-line focus:border-ink outline-none px-3 h-10 text-sm bg-transparent"
+                    />
+                  </div>
+                  <div>
+                    <label className="eyebrow block mb-1.5">{t.formAddress}</label>
+                    <input
+                      value={orderForm.address}
+                      onChange={e => setOrderForm(f => ({ ...f, address: e.target.value }))}
+                      placeholder={t.addressPlaceholder}
+                      className="w-full border border-line focus:border-ink outline-none px-3 h-10 text-sm bg-transparent"
+                    />
+                  </div>
+                </div>
+                {orderErr && <p className="text-xs text-live bg-live/10 px-3 py-2">{orderErr}</p>}
+                <button
+                  disabled={ordering || !orderForm.name || !orderForm.phone}
+                  onClick={async () => {
+                    setOrdering(true);
+                    setOrderErr('');
+                    const isUuid = /^[0-9a-f-]{36}$/.test(orderProduct.id);
+                    const result = await createOrder({
+                      buyer_id: user?.id ?? null,
+                      buyer_email: user?.email ?? null,
+                      product_id: isUuid ? orderProduct.id : null,
+                      product_name: orderProduct.name,
+                      store_id: orderProduct.storeId ?? null,
+                      live_id: isLive ? live.id : null,
+                      quantity: 1,
+                      unit_price: orderLivePrice,
+                      total: orderLivePrice,
+                      status: 'pending',
+                      customer_name: orderForm.name || null,
+                      phone: orderForm.phone || null,
+                      address: orderForm.address || null,
+                    });
+                    setOrdering(false);
+                    if (!result) {
+                      setOrderErr('Захиалга илгээхэд алдаа гарлаа. Дахин оролдоно уу.');
+                      return;
+                    }
+                    setOrderDone(true);
+                    if (isLive) setMsgs(m => [...m, { id: idRef.current++, user: '__me__', text: orderProduct.name, kind: 'order' }]);
+                  }}
+                  className="btn btn-ink w-full h-12 text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {ordering
+                    ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" />
+                    : t.confirmOrder
+                  }
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  /* ───────── Full-screen vertical layout (phones) ───────── */
+  function renderImmersive() {
+    const close = () => (onClose ? onClose() : router.push('/live'));
+    return (
+      <div ref={containerRef} className="relative h-full w-full bg-black text-ivory overflow-hidden select-none">
+        {/* video */}
+        <div className="absolute inset-0" onDoubleClick={isLive ? heart : undefined}>
+          <VideoPlayer src={live.streamUrl} poster={live.img} isLive={isLive} externalMuted={muted} />
+        </div>
+        <div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-black/60 to-transparent pointer-events-none" />
+        <div className="absolute inset-x-0 bottom-0 h-[55%] bg-gradient-to-t from-black/80 via-black/30 to-transparent pointer-events-none" />
+
+        {/* top bar */}
+        <div className="absolute top-0 inset-x-0 pt-[max(env(safe-area-inset-top),12px)] px-3 flex items-center gap-2">
+          <div className="flex items-center gap-2 bg-black/35 backdrop-blur-md rounded-full pl-1 pr-1.5 py-1 min-w-0">
+            <img src={live.hostAvatar} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+            <div className="min-w-0 pr-1">
+              <p className="text-[13px] font-semibold leading-tight truncate max-w-[120px]">{live.host}</p>
+              {isLive && <p className="text-[10px] text-ivory/70 tabular-nums leading-tight">{fmtViewers(viewers)} үзэж байна</p>}
+            </div>
+            <button className="shrink-0 h-7 px-3 rounded-full bg-live text-[11px] font-semibold">{t.follow}</button>
+          </div>
+          <div className="flex-1" />
+          {isLive && (
+            <span className="flex items-center gap-1 bg-live rounded px-2 py-1 text-[10px] font-bold tracking-[0.15em]">
+              <span className="w-1.5 h-1.5 rounded-full bg-ivory animate-pulse" /> LIVE
+            </span>
+          )}
+          {isLive && (
+            <span className="flex items-center gap-1 bg-black/35 backdrop-blur-md rounded px-2 py-1 text-[11px] tabular-nums">
+              <Eye size={12} /> {fmtViewers(viewers)}
+            </span>
+          )}
+          <button onClick={close} className="w-9 h-9 rounded-full bg-black/35 backdrop-blur-md flex items-center justify-center" aria-label="Хаах">
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* tap to unmute */}
+        {live.streamUrl && muted && isLive && (
+          <button
+            onClick={() => setMuted(false)}
+            className="absolute top-[calc(max(env(safe-area-inset-top),12px)+56px)] left-1/2 -translate-x-1/2 flex items-center gap-1.5 bg-black/50 backdrop-blur-md rounded-full px-3.5 py-2 text-[12px] fade-up"
+          >
+            <VolumeX size={14} /> Дуу асаах бол дарна уу
+          </button>
+        )}
+
+        {/* pinned message */}
+        {pinnedChat && isLive && (
+          <div className="absolute top-[calc(max(env(safe-area-inset-top),12px)+100px)] inset-x-3 bg-black/45 backdrop-blur-md rounded-xl px-3 py-2 flex items-start gap-2 fade-up">
+            <Pin size={12} className="shrink-0 mt-0.5 text-gold" />
+            <div className="flex-1 min-w-0">
+              <span className="text-[11px] font-semibold text-gold">{pinnedChat.userName}</span>
+              <p className="text-[13px] leading-snug">{pinnedChat.text}</p>
+            </div>
+            {canManage && <button onClick={unpinMsg} className="shrink-0 opacity-70"><X size={14} /></button>}
+          </div>
+        )}
+
+        {/* not-live states */}
+        {live.status === 'upcoming' && sched && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-8">
+            <span className="eyebrow text-ivory/70">{t.startsAt}</span>
+            <p className="display text-[64px] mt-2 tabular-nums">{sched.time}</p>
+            <p className="text-sm text-ivory/70">{sched.weekday}, {sched.day}</p>
+            <button onClick={() => setReminded(true)} className="mt-8 h-11 px-6 rounded-full bg-ivory text-ink text-sm flex items-center gap-2">
+              <Bell size={14} /> {reminded ? t.reminderOn : t.remindMe}
+            </button>
+          </div>
+        )}
+        {live.status === 'replay' && !live.streamUrl && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-ivory/80">
+            <Play size={36} strokeWidth={1.25} />
+            <p className="text-sm">Лайв дууссан</p>
+          </div>
+        )}
+
+        {/* floating hearts */}
+        <div className="absolute right-6 bottom-56 w-10 h-10 pointer-events-none">
+          {hearts.map((h, i) => (
+            <Heart key={h} size={26} className="heart absolute text-live fill-live" style={{ left: (i % 3) * 10 - 10 }} />
+          ))}
+        </div>
+
+        {/* right rail */}
+        <div className="absolute right-2.5 bottom-[calc(env(safe-area-inset-bottom)+150px)] flex flex-col items-center gap-5">
+          {isLive && (
+            <button onClick={heart} className="flex flex-col items-center gap-1" aria-label={t.like}>
+              <span className="w-11 h-11 rounded-full bg-black/35 backdrop-blur-md flex items-center justify-center active:scale-90 transition-transform">
+                <Heart size={22} className={likes > 0 ? 'fill-live text-live' : ''} />
+              </span>
+              <span className="text-[11px] font-semibold tabular-nums drop-shadow">{likes}</span>
+            </button>
+          )}
+          {items.length > 0 && (
+            <button onClick={() => setShowSheet(true)} className="flex flex-col items-center gap-1" aria-label="Бараа">
+              <span className="relative w-11 h-11 rounded-full bg-gold text-ink flex items-center justify-center active:scale-90 transition-transform">
+                <ShoppingBag size={20} />
+                <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-live text-ivory text-[10px] font-bold flex items-center justify-center">{items.length}</span>
+              </span>
+              <span className="text-[11px] font-semibold drop-shadow">Бараа</span>
+            </button>
+          )}
+          <button onClick={share} className="flex flex-col items-center gap-1" aria-label={t.share}>
+            <span className="w-11 h-11 rounded-full bg-black/35 backdrop-blur-md flex items-center justify-center"><Share2 size={19} /></span>
+            <span className="text-[11px] font-semibold drop-shadow">{t.share}</span>
+          </button>
+          {live.streamUrl && (
+            <button onClick={() => setMuted(!muted)} className="w-11 h-11 rounded-full bg-black/35 backdrop-blur-md flex items-center justify-center" aria-label={t.sound}>
+              {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
+            </button>
+          )}
+        </div>
+
+        {/* bottom: title, chat, product, input */}
+        <div className="absolute inset-x-0 bottom-0 pb-[max(env(safe-area-inset-bottom),10px)] px-3 space-y-2.5">
+          {isLive && (
+            <div
+              ref={chatRef}
+              className="w-[78%] max-h-[26vh] overflow-y-auto no-scrollbar space-y-1.5 [mask-image:linear-gradient(to_bottom,transparent,black_28%)] pt-6"
+            >
+              {msgs.slice(-30).map((m) => (
+                <div key={m.id} className="fade-up flex">
+                  {m.kind === 'order' ? (
+                    <p className="inline-block bg-gold/90 text-ink rounded-2xl px-3 py-1.5 text-[12.5px] font-medium">🛍 {who(m.user)} — {t.ordered(m.text)}</p>
+                  ) : (
+                    <p className="inline-block bg-black/35 backdrop-blur-sm rounded-2xl px-3 py-1.5 text-[13px] leading-snug">
+                      <span className={`font-semibold mr-1.5 ${m.kind === 'host' ? 'text-gold' : 'text-ivory/70'}`}>{m.kind === 'host' ? live.host : who(m.user)}</span>
+                      {msgText(m)}
+                      {canManage && (
+                        <button onClick={() => pinMsg(m)} className="ml-2 align-middle text-ivory/50" aria-label="Pin"><Pin size={11} /></button>
+                      )}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {!isLive && <h1 className="display text-[28px] leading-tight drop-shadow pr-16">{title}</h1>}
+
+          {p && (
+            <div className="w-[82%] flex items-center gap-2.5 bg-ivory/95 text-ink rounded-xl p-2 shadow-lg">
+              <button onClick={() => { setSheetProduct(p); setShowSheet(true); }} className="shrink-0">
+                <img src={p.img} alt="" className="w-12 h-14 object-cover rounded-lg" />
+              </button>
+              <div className="flex-1 min-w-0">
+                <span className="text-[9px] font-bold tracking-[0.15em] uppercase text-live">{isLive ? t.nowPresenting : t.inThisLive}</span>
+                <p className="text-[12.5px] truncate leading-tight">{p.name}</p>
+                <p className="text-[13px] font-semibold tabular-nums leading-tight">
+                  <span className={livePrice && isLive ? 'text-live' : ''}>{fmtPrice(isLive ? price : p.price)}</span>
+                  {livePrice && isLive && <span className="ml-1.5 text-[11px] font-normal text-mute line-through">{fmtPrice(p.price)}</span>}
+                </p>
+              </div>
+              <button onClick={() => setOrderProduct(p)} className="shrink-0 h-9 px-3.5 rounded-lg bg-live text-ivory text-[12px] font-semibold active:scale-95 transition-transform">
+                {t.buyNow}
+              </button>
+            </div>
+          )}
+
+          {isLive && (
+            <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex items-center gap-2">
+              <div className="flex-1 flex items-center bg-black/40 backdrop-blur-md border border-ivory/15 rounded-full pl-4 pr-1 h-11">
+                <input
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder="Сэтгэгдэл бичих…"
+                  enterKeyHint="send"
+                  className="flex-1 bg-transparent text-[14px] outline-none placeholder:text-ivory/55 min-w-0"
+                />
+                {draft.trim() && (
+                  <button type="submit" className="w-9 h-9 rounded-full bg-live flex items-center justify-center" aria-label={t.send}>
+                    <Send size={15} />
+                  </button>
+                )}
+              </div>
+              {canManage && (
+                <button type="button" onClick={endLive} className="h-11 px-3 rounded-full bg-black/40 backdrop-blur-md border border-ivory/15 text-[11px] flex items-center gap-1" aria-label="Дуусгах">
+                  <Square size={12} /> Дуусгах
+                </button>
+              )}
+            </form>
+          )}
+        </div>
+
+        {overlays}
+      </div>
+    );
+  }
+
+  if (immersive) return renderImmersive();
 
   return (
     <div className="container-lux pt-6 pb-24">
@@ -614,194 +1015,7 @@ export default function LiveRoom({ live, items, others }: { live: LiveSession; i
         </form>
       )}
 
-      {/* ── Product Sheet (mobile bottom drawer) ── */}
-      {showSheet && (
-        <div className="fixed inset-0 z-40 flex flex-col justify-end">
-          <div className="absolute inset-0 bg-ink/50" onClick={() => { setShowSheet(false); setSheetProduct(null); }} />
-          <div className="relative bg-ivory rounded-t-2xl max-h-[80vh] flex flex-col z-10">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-line">
-              {sheetProduct ? (
-                <button onClick={() => setSheetProduct(null)} className="flex items-center gap-1 text-sm text-stone">
-                  <ChevronLeft size={16} /> {t.backToList}
-                </button>
-              ) : (
-                <span className="text-sm font-medium">{t.liveProducts(items.length)}</span>
-              )}
-              <button onClick={() => { setShowSheet(false); setSheetProduct(null); }}><X size={18} className="text-stone" /></button>
-            </div>
-
-            {!sheetProduct ? (
-              /* Product list */
-              <div className="overflow-y-auto flex-1 divide-y divide-line">
-                {items.map((item, i) => (
-                  <button
-                    key={item.id}
-                    onClick={() => setSheetProduct(item)}
-                    className="w-full flex items-center gap-4 px-5 py-4 hover:bg-sand/50 transition-colors text-left"
-                  >
-                    <span className="w-7 h-7 rounded-full bg-gold flex items-center justify-center text-[11px] font-bold text-ink shrink-0">
-                      #{i + 1}
-                    </span>
-                    <div className="w-14 h-[72px] bg-sand overflow-hidden shrink-0">
-                      {item.img && <img src={item.img} alt="" className="w-full h-full object-cover" />}
-                    </div>
-                    <div className="flex-1 min-w-0 text-left">
-                      <p className="text-[13px] font-medium truncate">{item.name}</p>
-                      <p className="text-[13px] tabular-nums mt-1">{fmtPrice(item.price)}</p>
-                      {item.orig && <p className="text-[11px] text-mute line-through">{fmtPrice(item.orig)}</p>}
-                      {item.freeShipping && <p className="text-[10px] text-emerald-600 mt-0.5">{t.freeShipping}</p>}
-                    </div>
-                    <ChevronRight size={16} className="text-mute shrink-0" />
-                  </button>
-                ))}
-              </div>
-            ) : (
-              /* Product detail */
-              <div className="overflow-y-auto flex-1">
-                <div className="aspect-square bg-sand max-h-64 overflow-hidden">
-                  {sheetProduct.img && <img src={sheetProduct.img} alt={sheetProduct.name} className="w-full h-full object-cover" />}
-                </div>
-                <div className="p-5 space-y-3">
-                  <p className="text-[11px] text-stone uppercase tracking-widest">{sheetProduct.brand}</p>
-                  <h3 className="display text-2xl">{sheetProduct.name}</h3>
-                  <div className="flex items-baseline gap-3">
-                    <span className="text-xl tabular-nums text-live font-medium">
-                      {fmtPrice(isLive && live.livePrices?.[sheetProduct.id] ? (live.livePrices[sheetProduct.id] ?? sheetProduct.price) : sheetProduct.price)}
-                    </span>
-                    {(isLive && live.livePrices?.[sheetProduct.id])
-                      ? <span className="text-sm text-mute line-through">{fmtPrice(sheetProduct.price)}</span>
-                      : sheetProduct.orig && <span className="text-sm text-mute line-through">{fmtPrice(sheetProduct.orig)}</span>
-                    }
-                  </div>
-                  {sheetProduct.freeShipping && (
-                    <p className="text-xs text-emerald-600 flex items-center gap-1"><Check size={12} /> {t.freeShipping}</p>
-                  )}
-                  <p className="text-xs text-stone">{t.stock(sheetProduct.stock)}</p>
-                </div>
-                <div className="px-5 pb-8 flex gap-3">
-                  <button
-                    onClick={() => { buy(sheetProduct); setShowSheet(false); setSheetProduct(null); }}
-                    className="flex-1 btn btn-line h-12 text-sm"
-                  >
-                    {t.add}
-                  </button>
-                  <button
-                    onClick={() => { setOrderProduct(sheetProduct); setShowSheet(false); setSheetProduct(null); }}
-                    className="flex-1 btn btn-ink h-12 text-sm"
-                  >
-                    {t.buyNow}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ── Order Modal ── */}
-      {orderProduct && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
-          <div className="absolute inset-0 bg-ink/50" onClick={() => { if (!ordering) { setOrderProduct(null); setOrderDone(false); } }} />
-          <div className="relative bg-ivory w-full sm:max-w-md sm:mx-4 max-h-[90vh] overflow-y-auto z-10">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-line">
-              <span className="text-sm font-medium">{t.placeOrder}</span>
-              {!ordering && <button onClick={() => { setOrderProduct(null); setOrderDone(false); }}><X size={18} className="text-stone" /></button>}
-            </div>
-            {orderDone ? (
-              <div className="p-8 text-center">
-                <div className="w-14 h-14 rounded-full bg-emerald-50 flex items-center justify-center mx-auto mb-4">
-                  <Check size={28} className="text-emerald-500" />
-                </div>
-                <p className="display text-xl mb-2">Захиалга илгээгдлээ</p>
-                <p className="text-sm text-stone mb-6">Захиалга хүлээн авлаа. Удахгүй холбогдох болно.</p>
-                <button onClick={() => { setOrderProduct(null); setOrderDone(false); }} className="btn btn-ink h-11 px-8 text-sm">Хаах</button>
-              </div>
-            ) : (
-              <div className="p-5 space-y-4">
-                <div className="flex items-center gap-4 p-3 bg-sand">
-                  {orderProduct.img && <img src={orderProduct.img} alt="" className="w-14 h-[72px] object-cover shrink-0" />}
-                  <div>
-                    <p className="text-xs text-stone">{orderProduct.brand}</p>
-                    <p className="text-sm font-medium">{orderProduct.name}</p>
-                    <div className="flex items-baseline gap-2 mt-0.5">
-                      <p className="text-sm tabular-nums text-live">{fmtPrice(orderLivePrice)}</p>
-                      {orderLivePrice !== orderProduct.price && (
-                        <p className="text-xs text-mute line-through tabular-nums">{fmtPrice(orderProduct.price)}</p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <div className="space-y-3">
-                  <div>
-                    <label className="eyebrow block mb-1.5">{t.formName}</label>
-                    <input
-                      value={orderForm.name}
-                      onChange={e => setOrderForm(f => ({ ...f, name: e.target.value }))}
-                      placeholder={t.namePlaceholder}
-                      className="w-full border border-line focus:border-ink outline-none px-3 h-10 text-sm bg-transparent"
-                    />
-                  </div>
-                  <div>
-                    <label className="eyebrow block mb-1.5">{t.formPhone}</label>
-                    <input
-                      value={orderForm.phone}
-                      onChange={e => setOrderForm(f => ({ ...f, phone: e.target.value }))}
-                      placeholder={t.phonePlaceholder}
-                      className="w-full border border-line focus:border-ink outline-none px-3 h-10 text-sm bg-transparent"
-                    />
-                  </div>
-                  <div>
-                    <label className="eyebrow block mb-1.5">{t.formAddress}</label>
-                    <input
-                      value={orderForm.address}
-                      onChange={e => setOrderForm(f => ({ ...f, address: e.target.value }))}
-                      placeholder={t.addressPlaceholder}
-                      className="w-full border border-line focus:border-ink outline-none px-3 h-10 text-sm bg-transparent"
-                    />
-                  </div>
-                </div>
-                {orderErr && <p className="text-xs text-live bg-live/10 px-3 py-2">{orderErr}</p>}
-                <button
-                  disabled={ordering || !orderForm.name || !orderForm.phone}
-                  onClick={async () => {
-                    setOrdering(true);
-                    setOrderErr('');
-                    const isUuid = /^[0-9a-f-]{36}$/.test(orderProduct.id);
-                    const result = await createOrder({
-                      buyer_id: user?.id ?? null,
-                      buyer_email: user?.email ?? null,
-                      product_id: isUuid ? orderProduct.id : null,
-                      product_name: orderProduct.name,
-                      store_id: orderProduct.storeId ?? null,
-                      live_id: isLive ? live.id : null,
-                      quantity: 1,
-                      unit_price: orderLivePrice,
-                      total: orderLivePrice,
-                      status: 'pending',
-                      customer_name: orderForm.name || null,
-                      phone: orderForm.phone || null,
-                      address: orderForm.address || null,
-                    });
-                    setOrdering(false);
-                    if (!result) {
-                      setOrderErr('Захиалга илгээхэд алдаа гарлаа. Дахин оролдоно уу.');
-                      return;
-                    }
-                    setOrderDone(true);
-                    if (isLive) setMsgs(m => [...m, { id: idRef.current++, user: '__me__', text: orderProduct.name, kind: 'order' }]);
-                  }}
-                  className="btn btn-ink w-full h-12 text-sm flex items-center justify-center gap-2 disabled:opacity-50"
-                >
-                  {ordering
-                    ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" />
-                    : t.confirmOrder
-                  }
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {overlays}
     </div>
   );
 }
