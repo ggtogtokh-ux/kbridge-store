@@ -74,7 +74,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) return;
     await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: `${window.location.origin}/auth/callback` },
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+          new URLSearchParams(window.location.search).get('from') ?? '/account',
+        )}`,
+      },
     });
   }, []);
 

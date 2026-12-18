@@ -6,10 +6,15 @@ export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
   const error = searchParams.get('error');
-  const next = searchParams.get('next') ?? searchParams.get('from') ?? '/account';
+  const rawNext = searchParams.get('next') ?? searchParams.get('from') ?? '/account';
+  const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/account'; // no open redirects
+
+  // Show the real reason on the login page instead of silently going home
+  const fail = (msg: string) =>
+    NextResponse.redirect(`${origin}/login?error=${encodeURIComponent(msg.slice(0, 300))}`);
 
   if (error) {
-    return NextResponse.redirect(`${origin}/`);
+    return fail(searchParams.get('error_description') ?? error);
   }
 
   if (code) {
@@ -26,7 +31,8 @@ export async function GET(request: Request) {
     );
     const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
     if (exchangeError) {
-      return NextResponse.redirect(`${origin}/`);
+      console.error('[auth/callback]', exchangeError.message);
+      return fail(exchangeError.message);
     }
   }
 

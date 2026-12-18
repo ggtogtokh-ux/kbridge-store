@@ -18,6 +18,7 @@ function LoginContent() {
   const [emailSent, setEmailSent] = useState(false);
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
+  const [authError, setAuthError] = useState(searchParams.get('error') ?? '');
 
   useEffect(() => {
     if (!loading && user) router.replace(from);
@@ -27,9 +28,20 @@ function LoginContent() {
     e.preventDefault();
     if (!email) return;
     setSending(true);
+    setAuthError('');
     const { supabase } = await import('@/lib/auth');
     if (supabase) {
-      await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${window.location.origin}${from}` } });
+      // go through /auth/callback so the one-time code is exchanged for a session on the server
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(from)}` },
+      });
+      if (error) {
+        console.error('[magic link]', error.message);
+        setAuthError(error.message);
+        setSending(false);
+        return;
+      }
     }
     setSending(false);
     setEmailSent(true);
@@ -46,6 +58,11 @@ function LoginContent() {
         <p className="text-sm text-stone text-center mb-5">
           {L.sub}
         </p>
+        {authError && (
+          <div className="mb-5 rounded-xl border border-live/40 bg-live/5 px-4 py-3 text-[13px] text-live break-words">
+            ⚠ {authError}
+          </div>
+        )}
         <div className="mb-8 rounded-xl bg-[#FEE500] text-ink px-4 py-3 text-center text-[13.5px] font-semibold">
           🎁 {x.coupon.loginPromo(fmtPrice(WELCOME_COUPON_AMOUNT))}
         </div>
