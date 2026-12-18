@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { getIceServers } from '@/lib/iceServers';
 import { Video, VideoOff, Mic, MicOff, Circle, Square, AlertCircle, RefreshCw } from 'lucide-react';
 
 type Status = 'idle' | 'connecting' | 'live' | 'error';
@@ -79,11 +80,27 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
     setStatus('connecting');
     setError('');
 
-    const pc = new RTCPeerConnection({
-      iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }],
-      bundlePolicy: 'max-bundle',
-    });
+    const ice = await getIceServers();
+    const pc = new RTCPeerConnection({ iceServers: ice.servers, bundlePolicy: 'max-bundle' });
     pcRef.current = pc;
+
+    // Diagnostics: which local ICE candidate types did the browser produce?
+    const candTypes = new Set<string>();
+    pc.addEventListener('icecandidate', ev => {
+      const c = ev.candidate;
+      if (c) candTypes.add(`${c.type ?? '?'}/${(c.protocol ?? '?').toLowerCase()}`);
+    });
+    const failMsg = () => {
+      const hasUdp = [...candTypes].some(t => t.endsWith('/udp'));
+      const diag = candTypes.size ? [...candTypes].join(', ') : 'candidate байхгүй';
+      if (!hasUdp) {
+        return `Браузер WebRTC UDP холболтыг хааж байна (${diag}). Brave ашиглаж байвал: brave://settings/privacy → "WebRTC IP handling policy" → "Default" болгоно, эсвэл Chrome/Edge-ээр оролдоно уу.`;
+      }
+      if (!ice.turn) {
+        return `WebRTC холболт тогтоогдсонгүй (${diag}). Таны сүлжээ UDP-г хааж байна. Cloudflare TURN тохируулаагүй байна (CLOUDFLARE_TURN_KEY_ID) — тохируулбал ямар ч сүлжээнд ажиллана. Түр зуур Wi-Fi ↔ мобайл дата сольж туршина уу.`;
+      }
+      return `WebRTC холболт тогтоогдсонгүй (${diag}). TURN relay ч ажиллахгүй байна — сүлжээ эсвэл антивирус 443 портыг хааж байж магадгүй.`;
+    };
 
     try {
       // WHIP is publish-only → sendonly transceivers
@@ -97,7 +114,7 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
       // Wait for ICE gathering (max 2s — Cloudflare doesn't need every candidate)
       await new Promise<void>(resolve => {
         if (pc.iceGatheringState === 'complete') { resolve(); return; }
-        const t = setTimeout(resolve, 2000);
+        const t = setTimeout(resolve, ice.turn ? 4000 : 2000);
         pc.addEventListener('icegatheringstatechange', () => {
           if (pc.iceGatheringState === 'complete') { clearTimeout(t); resolve(); }
         });
@@ -131,7 +148,7 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
       await new Promise<void>((resolve, reject) => {
         if (pc.connectionState === 'connected') { resolve(); return; }
         const timer = setTimeout(
-          () => reject(new Error('Cloudflare-тай холбогдох боломжгүй байна (UDP хаалттай байж магадгүй). VPN/корпорацийн сүлжээг унтраах эсвэл өөр сүлжээ (утасны hotspot) ашиглаад дахин оролдоно уу.')),
+          () => reject(new Error(failMsg())),
           20000
         );
         pc.onconnectionstatechange = () => {
@@ -140,7 +157,7 @@ export default function BrowserStreamer({ whipUrl, onConnected, onDisconnected }
             resolve();
           } else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
             clearTimeout(timer);
-            reject(new Error('WebRTC холболт тогтоогдсонгүй. VPN эсвэл корпорацийн сүлжээ ашиглаж байвал унтраагаад дахин оролдоно уу.'));
+            reject(new Error(failMsg()));
           }
         };
       });

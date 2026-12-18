@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { getIceServers } from '@/lib/iceServers';
 import { Volume2, VolumeX, Maximize2, Wifi, WifiOff } from 'lucide-react';
 
 type Props = {
@@ -243,6 +244,7 @@ function WhepPlayer({ src, poster, isLive, externalMuted }: { src: string; poste
   useEffect(() => {
     if (externalMuted === undefined) return;
     const m = externalMuted !== false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMuted(m);
     if (videoRef.current) {
       videoRef.current.muted = m;
@@ -273,10 +275,9 @@ function WhepPlayer({ src, poster, isLive, externalMuted }: { src: string; poste
     async function connect() {
       if (destroyed) return;
       try {
-        const conn = new RTCPeerConnection({
-          iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }],
-          bundlePolicy: 'max-bundle',
-        });
+        const ice = await getIceServers();
+        if (destroyed) return;
+        const conn = new RTCPeerConnection({ iceServers: ice.servers, bundlePolicy: 'max-bundle' });
         pc = conn;
         conn.addTransceiver('video', { direction: 'recvonly' });
         conn.addTransceiver('audio', { direction: 'recvonly' });
@@ -296,7 +297,7 @@ function WhepPlayer({ src, poster, isLive, externalMuted }: { src: string; poste
         await conn.setLocalDescription(await conn.createOffer());
         await new Promise<void>(resolve => {
           if (conn.iceGatheringState === 'complete') return resolve();
-          const t = setTimeout(resolve, 2000);
+          const t = setTimeout(resolve, ice.turn ? 4000 : 2000);
           conn.addEventListener('icegatheringstatechange', () => {
             if (conn.iceGatheringState === 'complete') { clearTimeout(t); resolve(); }
           });
