@@ -26,7 +26,7 @@ function cfEmbedUrl(url: string): string | null {
   const match = url.match(/(?:cloudflarestream\.com|videodelivery\.net)\/([a-f0-9]{30,})\//i);
   const uid = match?.[1];
   if (!uid) return null;
-  return `https://iframe.cloudflarestream.com/${uid}?autoplay=true&controls=false&loop=false`;
+  return `https://iframe.cloudflarestream.com/${uid}?autoplay=true&controls=true&loop=false`;
 }
 
 function fbEmbedUrl(url: string) {
