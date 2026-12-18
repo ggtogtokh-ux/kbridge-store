@@ -7,11 +7,9 @@ import { Search, User, Menu, X, LayoutDashboard } from 'lucide-react';
 import { useCart } from '@/lib/cart';
 import { useI18n, LANGS } from '@/lib/i18n';
 import { useAuth, supabase } from '@/lib/auth';
-import { lives } from '@/lib/catalog';
 import LoginModal from './LoginModal';
 import Logo from '@/components/ui/Logo';
 
-const liveCount = lives.filter((l) => l.status === 'live').length;
 
 function LangSwitch({ className = '' }: { className?: string }) {
   const { lang, setLang, d } = useI18n();
@@ -119,7 +117,6 @@ export default function Navbar() {
                 >
                   {l.live && <span className="live-dot w-1.5 h-1.5 rounded-full bg-live" />}
                   {l.label}
-                  {l.live && <span className="text-mute tabular-nums">({liveCount})</span>}
                 </Link>
               );
             })}

@@ -3,10 +3,13 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Eye } from 'lucide-react';
-import { lives, getProduct, fmtPrice, fmtViewers, type LiveSession } from '@/lib/catalog';
+import { fmtPrice, fmtViewers, type LiveSession, type Product } from '@/lib/catalog';
+import { fetchLiveNow } from '@/lib/liveSessions';
+import { loadLiveItems } from '@/lib/liveItems';
+import { isWhepUrl } from '@/lib/whep';
+import { WhepPreview } from '@/components/ui/LiveCard';
 import { useI18n } from '@/lib/i18n';
 import LiveBadge from '@/components/ui/LiveBadge';
-import { supabase } from '@/lib/auth';
 
 function ytHeroEmbed(url: string) {
   const match = url.match(/(?:v=|youtu\.be\/|\/live\/)([^&?/]+)/);
@@ -15,54 +18,32 @@ function ytHeroEmbed(url: string) {
   return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=0&rel=0&playsinline=1`;
 }
 
-const catalogFeatured = lives.find((l) => l.status === 'live')!;
-
 export default function HeroSection() {
   const { d, pick, lang } = useI18n();
   const h = d.hero;
-  const [featured, setFeatured] = useState<LiveSession>(catalogFeatured);
+  const [onAir, setOnAir] = useState<LiveSession[]>([]);
+  const [pinned, setPinned] = useState<Product | null>(null);
+  const featured = onAir[0] ?? null;
 
   useEffect(() => {
-    if (!supabase) return;
-
-    function fetch() {
-      const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
-      supabase!
-        .from('live_sessions')
-        .select('*')
-        .eq('status', 'live')
-        .not('stream_url', 'is', null)
-        .gte('created_at', cutoff)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle()
-        .then(({ data, error }) => {
-          if (error) { console.error('[HeroSection] Supabase error:', error.message, error.code); return; }
-          if (!data) { console.log('[HeroSection] No live session in Supabase'); return; }
-        setFeatured({
-          id: data.id,
-          title: { mn: data.title ?? 'Лайв', ko: data.title_ko ?? data.title ?? '라이브', en: data.title ?? 'Live' },
-          host: data.host_name ?? 'KBridge',
-          hostAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=120',
-          viewers: data.viewer_count ?? 0,
-          img: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200',
-          status: 'live',
-          productIds: (data.product_ids as string[]) ?? [],
-          streamUrl: data.stream_url ?? undefined,
-        });
-      });
-    }
-
-    fetch();
-    const id = setInterval(fetch, 30000);
-    return () => clearInterval(id);
+    let alive = true;
+    const load = () => fetchLiveNow().then((l) => { if (alive) setOnAir(l.sort((a, b) => b.viewers - a.viewers)); });
+    load();
+    const id = setInterval(load, 30000);
+    return () => { alive = false; clearInterval(id); };
   }, []);
 
-  const pinned = featured.productIds.length > 0 ? getProduct(featured.productIds[0]) : null;
-  const pinnedPrice = pinned ? featured.livePrices?.[pinned.id] : undefined;
-  const liveCount = lives.filter((l) => l.status === 'live').length;
-  const title = pick(featured.title);
-  const embedUrl = featured.streamUrl ? ytHeroEmbed(featured.streamUrl) : null;
+  const featuredKey = featured ? `${featured.id}:${featured.productIds[0] ?? ''}` : '';
+  useEffect(() => {
+    if (!featured?.productIds.length) { setPinned(null); return; }
+    loadLiveItems(featured.productIds.slice(0, 1)).then((it) => setPinned(it[0] ?? null));
+  }, [featuredKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pinnedPrice = pinned && featured ? featured.livePrices?.[pinned.id] : undefined;
+  const liveCount = onAir.length;
+  const title = featured ? pick(featured.title) : '';
+  const embedUrl = featured?.streamUrl ? ytHeroEmbed(featured.streamUrl) : null;
+  const whep = featured && isWhepUrl(featured.streamUrl) ? featured.streamUrl : null;
 
   return (
     <section className="container-lux pt-6 md:pt-10 pb-20 md:pb-28">
@@ -81,7 +62,7 @@ export default function HeroSection() {
             </h1>
             <p className="mt-10 max-w-md text-[15px] leading-[1.8] text-stone">{h.sub}</p>
             <div className="mt-12 flex flex-wrap gap-3">
-              <Link href={`/live/${featured.id}`} className="btn btn-ink">
+              <Link href={featured ? `/live/${featured.id}` : '/live'} className="btn btn-ink">
                 <span className="live-dot w-1.5 h-1.5 rounded-full bg-live" /> {h.join}
               </Link>
               <Link href="/shop" className="btn btn-line">{h.collection}</Link>
@@ -99,8 +80,17 @@ export default function HeroSection() {
         </div>
 
         {/* featured live */}
+        {!featured ? (
+          <Link href="/live" className="relative order-1 lg:order-2 min-h-[320px] lg:min-h-[760px] bg-ink overflow-hidden flex flex-col items-center justify-center text-center text-ivory px-8">
+            <span className="w-14 h-14 rounded-full border border-ivory/30 flex items-center justify-center mb-5"><Eye size={22} strokeWidth={1.25} /></span>
+            <p className="display text-[30px] md:text-[44px]">Одоогоор шууд нэвтрүүлэг алга</p>
+            <p className="text-sm text-ivory/60 mt-3">Удахгүй эхлэх лайвуудыг Лайв хэсгээс харна уу</p>
+          </Link>
+        ) : (
         <Link href={`/live/${featured.id}`} className="group relative block order-1 lg:order-2 min-h-[560px] lg:min-h-[760px] bg-ink overflow-hidden">
-          {embedUrl ? (
+          {whep ? (
+            <WhepPreview src={whep} />
+          ) : embedUrl ? (
             <iframe
               src={embedUrl}
               className="absolute inset-0 w-full h-full pointer-events-none"
@@ -142,6 +132,7 @@ export default function HeroSection() {
             )}
           </div>
         </Link>
+        )}
       </div>
     </section>
   );

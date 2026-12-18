@@ -2,12 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { brands } from '@/lib/catalog';
 import { fetchAllStores, type Store } from '@/lib/db';
 import { useI18n } from '@/lib/i18n';
 
 export default function BrandsPage() {
-  const { d, pick } = useI18n();
+  const { d } = useI18n();
   const t = d.brandsPage;
   const [dbStores, setDbStores] = useState<Store[]>([]);
 
@@ -15,12 +14,7 @@ export default function BrandsPage() {
     fetchAllStores().then(setDbStores);
   }, []);
 
-  const featured = brands.filter((b) => b.featured);
-
-  const catalogIds = new Set(brands.map(b => b.name.toLowerCase()));
-  const dbOnly = dbStores.filter(s => !catalogIds.has(s.name.toLowerCase()));
-
-  const allBrands = [...brands].sort((a, b) => a.name.localeCompare(b.name));
+  const dbOnly = [...dbStores].sort((a, b) => a.name.localeCompare(b.name));
   const allStoreItems = dbOnly.map(s => ({
     name: s.name,
     nameKo: s.name_ko,
@@ -36,23 +30,9 @@ export default function BrandsPage() {
         <h1 className="display text-[56px] md:text-[96px] mt-3">{t.title}</h1>
       </header>
 
-      {/* Featured mock brands */}
-      <section className="container-lux grid md:grid-cols-3 gap-4 md:gap-5">
-        {featured.map((b) => (
-          <Link key={b.name} href={`/shop?brand=${encodeURIComponent(b.name)}`} className="group relative block aspect-[3/4] bg-sand overflow-hidden img-zoom">
-            <img src={b.img} alt={b.name} className="w-full h-full object-cover" loading="lazy" />
-            <div className="absolute inset-0 bg-gradient-to-t from-ink/60 to-transparent" />
-            <div className="absolute bottom-0 left-0 p-7 text-ivory">
-              <span className="eyebrow text-ivory/70">{t.items(b.items)}</span>
-              <h2 className="display text-[44px] mt-1">{b.name}</h2>
-            </div>
-          </Link>
-        ))}
-      </section>
-
       {/* Real DB stores */}
       {dbOnly.length > 0 && (
-        <section className="container-lux mt-16">
+        <section className="container-lux">
           <span className="eyebrow mb-6 block">KBridge дэлгүүрүүд</span>
           <div className="grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {allStoreItems.map(s => (
@@ -69,16 +49,8 @@ export default function BrandsPage() {
       {/* A–Z list */}
       <section className="container-lux mt-24">
         <span className="eyebrow">{t.az}</span>
+        {dbOnly.length === 0 && <p className="mt-6 text-sm text-stone">Одоогоор бүртгэлтэй дэлгүүр алга байна.</p>}
         <ul className="mt-6 border-t border-line">
-          {allBrands.map((b) => (
-            <li key={b.name} className="border-b border-line">
-              <Link href={`/shop?brand=${encodeURIComponent(b.name)}`} className="group grid grid-cols-[1fr_auto] md:grid-cols-[1fr_1fr_auto] items-center gap-6 py-6">
-                <span className="display text-3xl md:text-4xl group-hover:italic group-hover:text-gold transition-all">{b.name}</span>
-                <span className="hidden md:block text-sm text-stone">{pick(b.category)}</span>
-                <span className="text-xs text-stone tabular-nums">{t.items(b.items)} →</span>
-              </Link>
-            </li>
-          ))}
           {dbOnly.map(s => (
             <li key={s.id} className="border-b border-line">
               <Link href={`/stores/${s.id}`} className="group grid grid-cols-[1fr_auto] md:grid-cols-[1fr_1fr_auto] items-center gap-6 py-6">

@@ -1,30 +1,42 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Package, Heart, Eye, LogOut, Store, ChevronRight } from 'lucide-react';
-import { useAuth, supabase } from '@/lib/auth';
-import { lives as catalogLives, fmtPrice, getProduct, products as allProducts } from '@/lib/catalog';
-import { fetchUserOrders, type DbOrder } from '@/lib/db';
-import { getWishlist, toggleWishlist } from '@/lib/wishlist';
+import {
+  Package, Heart, LogOut, Store, ChevronRight, Clock, CheckCircle2, Truck, Home as HomeIcon,
+  MapPin, HelpCircle, ShieldCheck, Globe, PlayCircle, XCircle,
+} from 'lucide-react';
+import { useAuth } from '@/lib/auth';
+import { fmtPrice, type LiveSession, type Product } from '@/lib/catalog';
+import { fetchUserOrders, fetchProductsByIds, type DbOrder } from '@/lib/db';
+import { dbToProduct } from '@/lib/productUtils';
+import { getWishlist } from '@/lib/wishlist';
+import { fetchLiveNow } from '@/lib/liveSessions';
+import { useI18n, LANGS } from '@/lib/i18n';
 import ProductCard from '@/components/ui/ProductCard';
 
-const statusLabel: Record<string, string> = {
-  pending: 'Хүлээгдэж байна',
-  confirmed: 'Баталгаажсан',
-  shipping: 'Хүргэгдэж байна',
-  delivered: 'Хүлээн авсан',
-  cancelled: 'Цуцлагдсан',
+const STATUS: Record<string, { label: string; tone: string }> = {
+  pending: { label: 'Хүлээгдэж байна', tone: 'text-amber-600 bg-amber-50' },
+  confirmed: { label: 'Баталгаажсан', tone: 'text-sky-700 bg-sky-50' },
+  shipping: { label: 'Хүргэлтэнд', tone: 'text-violet-700 bg-violet-50' },
+  delivered: { label: 'Хүргэгдсэн', tone: 'text-emerald-700 bg-emerald-50' },
+  cancelled: { label: 'Цуцлагдсан', tone: 'text-stone bg-sand' },
 };
+
+type Tab = 'orders' | 'wishlist';
 
 export default function AccountPage() {
   const { user, loading, signOut } = useAuth();
+  const { lang, setLang } = useI18n();
   const router = useRouter();
   const [orders, setOrders] = useState<DbOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
-  const [liveNow, setLiveNow] = useState<{ id: string; title: string; host: string; img: string }[]>([]);
-  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+  const [wishlist, setWishlist] = useState<Product[]>([]);
+  const [wishIds, setWishIds] = useState<string[]>([]);
+  const [onAir, setOnAir] = useState<LiveSession[]>([]);
+  const [tab, setTab] = useState<Tab>('orders');
+  const [statusFilter, setStatusFilter] = useState<string | null>(null);
 
   useEffect(() => {
     if (!loading && !user) router.replace('/login?from=/account');
@@ -32,166 +44,230 @@ export default function AccountPage() {
 
   useEffect(() => {
     if (!user) return;
-    fetchUserOrders(user.id).then(data => { setOrders(data); setOrdersLoading(false); });
+    fetchUserOrders(user.id).then((data) => { setOrders(data); setOrdersLoading(false); });
   }, [user]);
 
   useEffect(() => {
-    setWishlistIds(getWishlist());
-    const handler = () => setWishlistIds(getWishlist());
-    window.addEventListener('wishlist-change', handler);
-    return () => window.removeEventListener('wishlist-change', handler);
+    const sync = () => setWishIds(getWishlist());
+    sync();
+    window.addEventListener('wishlist-change', sync);
+    return () => window.removeEventListener('wishlist-change', sync);
   }, []);
 
   useEffect(() => {
-    const catalogNow = catalogLives.filter(l => l.status === 'live').slice(0, 2).map(l => ({
-      id: l.id, title: l.title.mn, host: l.host, img: l.img,
-    }));
-    setLiveNow(catalogNow);
-    if (!supabase) return;
-    supabase.from('live_sessions').select('id, title, host_name, stream_url').eq('status', 'live').limit(3)
-      .then(({ data }) => {
-        if (!data?.length) return;
-        const dbNow = (data as Record<string, unknown>[]).map(r => ({
-          id: r.id as string,
-          title: (r.title as string) ?? 'Лайв',
-          host: (r.host_name as string) ?? 'KBridge',
-          img: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=400',
-        }));
-        const catalogIds = new Set(catalogNow.map(l => l.id));
-        setLiveNow([...catalogNow, ...dbNow.filter(l => !catalogIds.has(l.id))].slice(0, 2));
-      });
-  }, []);
+    if (!wishIds.length) { setWishlist([]); return; }
+    fetchProductsByIds(wishIds).then((rows) => setWishlist(rows.map((r) => dbToProduct(r))));
+  }, [wishIds]);
+
+  useEffect(() => { fetchLiveNow().then((l) => setOnAir(l.slice(0, 8))); }, []);
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = {};
+    orders.forEach((o) => { c[o.status] = (c[o.status] ?? 0) + 1; });
+    return c;
+  }, [orders]);
+
+  const shownOrders = statusFilter ? orders.filter((o) => o.status === statusFilter) : orders;
 
   if (loading || !user) {
     return (
-      <main className="min-h-screen flex items-center justify-center pt-[var(--nav-h)]">
+      <main className="min-h-[70vh] flex items-center justify-center">
         <div className="w-8 h-8 border-2 border-line border-t-ink rounded-full animate-spin" />
       </main>
     );
   }
 
-  return (
-    <main className="pt-[var(--nav-h)] pb-24 bg-ivory min-h-screen">
-      <div className="container-lux pt-12">
+  const isSeller = user.role === 'seller' || user.role === 'admin';
+  const steps = [
+    { key: 'pending', label: 'Хүлээгдэж', icon: Clock },
+    { key: 'confirmed', label: 'Баталгаажсан', icon: CheckCircle2 },
+    { key: 'shipping', label: 'Хүргэлтэнд', icon: Truck },
+    { key: 'delivered', label: 'Хүргэгдсэн', icon: HomeIcon },
+  ];
 
-        {/* Profile header */}
-        <div className="flex items-center gap-6 pb-10 border-b border-line mb-10">
+  return (
+    <main className="bg-sand/40 min-h-screen pb-10">
+      <div className="max-w-3xl mx-auto px-4 pt-5 md:pt-12 space-y-3">
+
+        {/* profile card */}
+        <section className="bg-paper rounded-2xl p-5 flex items-center gap-4">
           {user.avatar ? (
-            <img src={user.avatar} alt="" className="w-16 h-16 rounded-full object-cover" />
+            <img src={user.avatar} alt="" className="w-16 h-16 rounded-full object-cover shrink-0" />
           ) : (
-            <div className="w-16 h-16 rounded-full bg-sand flex items-center justify-center display text-2xl">
-              {user.name[0]}
+            <div className="w-16 h-16 rounded-full bg-ink text-ivory flex items-center justify-center text-2xl font-semibold shrink-0">
+              {user.name[0]?.toUpperCase()}
             </div>
           )}
-          <div>
-            <h1 className="display text-[32px]">{user.name}</h1>
-            <p className="text-sm text-stone mt-1">{user.email}</p>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <h1 className="text-[19px] font-bold truncate">{user.name}</h1>
+              {user.role !== 'buyer' && (
+                <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider bg-gold/20 text-ink px-1.5 py-0.5 rounded">
+                  {user.role === 'admin' ? 'Админ' : 'Худалдагч'}
+                </span>
+              )}
+            </div>
+            <p className="text-[13px] text-stone truncate">{user.email}</p>
           </div>
-          <div className="ml-auto flex gap-3">
-            {(user.role === 'seller' || user.role === 'admin') && (
-              <Link href="/dashboard" className="btn btn-line h-10 px-5 text-xs flex items-center gap-2">
-                <Store size={14} /> Dashboard
-              </Link>
-            )}
-            <button onClick={signOut} className="flex items-center gap-2 text-sm text-stone hover:text-ink transition-colors">
-              <LogOut size={15} strokeWidth={1.25} /> Гарах
+        </section>
+
+        {/* seller shortcut */}
+        {isSeller && (
+          <Link href="/dashboard" className="bg-ink text-ivory rounded-2xl p-4 flex items-center gap-3 active:scale-[0.99] transition-transform">
+            <span className="w-10 h-10 rounded-full bg-live flex items-center justify-center shrink-0"><Store size={18} /></span>
+            <span className="flex-1">
+              <span className="block text-[15px] font-semibold">Миний дэлгүүр</span>
+              <span className="block text-[12px] text-ivory/60">Бараа, захиалга удирдах · Лайв эхлүүлэх</span>
+            </span>
+            <ChevronRight size={18} className="text-ivory/60" />
+          </Link>
+        )}
+
+        {/* order status summary */}
+        <section className="bg-paper rounded-2xl p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-[15px] font-bold">Захиалгын төлөв</h2>
+            <button onClick={() => { setTab('orders'); setStatusFilter(null); }} className="text-[12px] text-stone flex items-center">
+              Бүгд ({orders.length}) <ChevronRight size={14} />
             </button>
           </div>
-        </div>
+          <div className="grid grid-cols-4">
+            {steps.map(({ key, label, icon: Icon }) => (
+              <button
+                key={key}
+                onClick={() => { setTab('orders'); setStatusFilter(statusFilter === key ? null : key); }}
+                className={`flex flex-col items-center gap-1 py-2 rounded-xl transition-colors ${statusFilter === key ? 'bg-sand' : ''}`}
+              >
+                <span className="relative">
+                  <Icon size={24} strokeWidth={1.5} />
+                  {(counts[key] ?? 0) > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-live text-ivory text-[10px] font-bold flex items-center justify-center">
+                      {counts[key]}
+                    </span>
+                  )}
+                </span>
+                <span className="text-[11px] text-stone">{label}</span>
+              </button>
+            ))}
+          </div>
+        </section>
 
-        <div className="grid lg:grid-cols-[1fr_340px] gap-10">
-          {/* Left */}
-          <div className="space-y-12">
-            {/* Orders */}
-            <section>
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="display text-2xl flex items-center gap-2">
-                  <Package size={18} strokeWidth={1.25} /> Захиалгууд
-                </h2>
-                <span className="text-xs text-stone">{orders.length} захиалга</span>
-              </div>
+        {/* live now */}
+        {onAir.length > 0 && (
+          <section className="bg-paper rounded-2xl p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-[15px] font-bold flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-live animate-pulse" /> Одоо лайв</h2>
+              <Link href="/live" className="text-[12px] text-stone flex items-center">Бүгд <ChevronRight size={14} /></Link>
+            </div>
+            <div className="flex gap-3 overflow-x-auto no-scrollbar -mx-4 px-4">
+              {onAir.map((l) => (
+                <Link key={l.id} href={`/live/${l.id}`} className="shrink-0 w-[72px] flex flex-col items-center gap-1.5">
+                  <span className="relative">
+                    <img src={l.hostAvatar} alt="" className="w-16 h-16 rounded-full object-cover ring-2 ring-live ring-offset-2" />
+                    <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 bg-live text-ivory text-[8px] font-bold px-1 rounded-sm">LIVE</span>
+                  </span>
+                  <span className="text-[11px] truncate w-full text-center">{l.host}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
-              {ordersLoading ? (
-                <div className="py-10 flex justify-center">
-                  <div className="w-6 h-6 border-2 border-line border-t-ink rounded-full animate-spin" />
-                </div>
-              ) : orders.length === 0 ? (
-                <div className="border border-dashed border-line py-12 text-center">
-                  <p className="text-sm text-stone mb-4">Захиалга байхгүй байна</p>
-                  <Link href="/shop" className="btn btn-ink h-9 px-5 text-xs">Дэлгүүр харах</Link>
-                </div>
-              ) : (
-                <ul className="divide-y divide-line border-y border-line">
-                  {orders.map(o => (
-                    <li key={o.id} className="flex items-center gap-5 py-5">
-                      <div className="w-16 h-20 bg-sand shrink-0 flex items-center justify-center">
-                        <Package size={20} className="text-mute" strokeWidth={1} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm truncate">{o.product_name ?? 'Бараа'}</p>
-                        <p className="text-xs text-stone mt-0.5">{o.quantity}ш · {new Date(o.created_at).toLocaleDateString('mn-MN')}</p>
-                        {o.address && <p className="text-xs text-mute mt-0.5 truncate">{o.address}</p>}
-                      </div>
-                      <div className="text-right shrink-0">
-                        <p className="text-sm tabular-nums">{fmtPrice(o.total ?? o.unit_price)}</p>
-                        <p className="text-xs text-stone mt-1">{statusLabel[o.status] ?? o.status}</p>
-                      </div>
-                      <ChevronRight size={16} strokeWidth={1.25} className="text-mute" />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            {/* Wishlist */}
-            <section>
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="display text-2xl flex items-center gap-2">
-                  <Heart size={18} strokeWidth={1.25} /> Хадгалсан
-                </h2>
-                <span className="text-xs text-stone">{wishlistIds.length} бараа</span>
-              </div>
-              {wishlistIds.length === 0 ? (
-                <div className="border border-dashed border-line py-10 text-center">
-                  <p className="text-sm text-stone mb-4">Дуртай бараагаа зүрхний тэмдэгтээр хадгалаарай</p>
-                  <Link href="/shop" className="btn btn-ink h-9 px-5 text-xs">Дэлгүүр харах</Link>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-x-4 gap-y-8">
-                  {wishlistIds.map(id => {
-                    const p = getProduct(id) ?? allProducts.find(x => x.id === id);
-                    if (!p) return null;
-                    return <ProductCard key={id} p={p} />;
-                  })}
-                </div>
-              )}
-            </section>
+        {/* orders / wishlist tabs */}
+        <section className="bg-paper rounded-2xl overflow-hidden">
+          <div className="grid grid-cols-2 border-b border-line">
+            {([['orders', 'Захиалгууд', Package, orders.length], ['wishlist', 'Хадгалсан', Heart, wishIds.length]] as const).map(([k, label, Icon, n]) => (
+              <button
+                key={k}
+                onClick={() => setTab(k)}
+                className={`h-12 flex items-center justify-center gap-1.5 text-[14px] border-b-2 -mb-px transition-colors ${tab === k ? 'border-ink font-semibold' : 'border-transparent text-stone'}`}
+              >
+                <Icon size={16} strokeWidth={1.6} /> {label} <span className="text-[12px] text-stone">{n}</span>
+              </button>
+            ))}
           </div>
 
-          {/* Right — live sidebar */}
-          <aside className="space-y-6">
-            <h2 className="display text-2xl flex items-center gap-2">
-              <Eye size={18} strokeWidth={1.25} /> Одоо лайв
-            </h2>
-            {liveNow.length === 0 ? (
-              <p className="text-sm text-stone">Одоо лайв явагдахгүй байна.</p>
-            ) : liveNow.map(l => (
-              <Link key={l.id} href={`/live/${l.id}`} className="group flex gap-4 border border-line hover:border-ink transition-colors p-3">
-                <div className="relative w-16 h-20 shrink-0 overflow-hidden bg-sand">
-                  <img src={l.img} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 mb-1">
-                    <span className="live-dot w-1.5 h-1.5 rounded-full bg-live shrink-0" />
-                    <span className="eyebrow">LIVE</span>
-                  </div>
-                  <p className="text-[13px] leading-snug line-clamp-2">{l.title}</p>
-                  <p className="text-xs text-stone mt-1">@{l.host}</p>
-                </div>
-              </Link>
-            ))}
-          </aside>
-        </div>
+          {tab === 'orders' ? (
+            ordersLoading ? (
+              <div className="py-12 flex justify-center"><div className="w-6 h-6 border-2 border-line border-t-ink rounded-full animate-spin" /></div>
+            ) : shownOrders.length === 0 ? (
+              <div className="py-12 text-center px-6">
+                <Package size={32} strokeWidth={1} className="mx-auto text-mute" />
+                <p className="text-[14px] text-stone mt-3">{statusFilter ? 'Энэ төлөвт захиалга алга' : 'Захиалга байхгүй байна'}</p>
+                <Link href="/live" className="inline-flex items-center gap-1.5 mt-4 h-10 px-5 rounded-full bg-ink text-ivory text-[13px]">
+                  <PlayCircle size={15} /> Лайв үзэх
+                </Link>
+              </div>
+            ) : (
+              <ul className="divide-y divide-line">
+                {shownOrders.map((o) => {
+                  const st = STATUS[o.status] ?? { label: o.status, tone: 'text-stone bg-sand' };
+                  return (
+                    <li key={o.id} className="flex items-center gap-3 p-4">
+                      <div className="w-14 h-14 rounded-lg bg-sand shrink-0 flex items-center justify-center">
+                        {o.status === 'cancelled' ? <XCircle size={20} className="text-mute" strokeWidth={1.25} /> : <Package size={20} className="text-mute" strokeWidth={1.25} />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[14px] font-medium truncate">{o.product_name ?? 'Бараа'}</p>
+                        <p className="text-[12px] text-stone mt-0.5">{o.quantity}ш · {new Date(o.created_at).toLocaleDateString('mn-MN')}</p>
+                        <span className={`inline-block mt-1 text-[11px] font-medium px-1.5 py-0.5 rounded ${st.tone}`}>{st.label}</span>
+                      </div>
+                      <p className="text-[14px] font-semibold tabular-nums shrink-0">{fmtPrice(o.total ?? o.unit_price)}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )
+          ) : wishIds.length === 0 ? (
+            <div className="py-12 text-center px-6">
+              <Heart size={32} strokeWidth={1} className="mx-auto text-mute" />
+              <p className="text-[14px] text-stone mt-3">Дуртай бараагаа ♡ тэмдгээр хадгалаарай</p>
+              <Link href="/shop" className="inline-flex mt-4 h-10 px-5 items-center rounded-full bg-ink text-ivory text-[13px]">Бараа үзэх</Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-6 p-4">
+              {wishlist.map((p) => <ProductCard key={p.id} p={p} />)}
+            </div>
+          )}
+        </section>
+
+        {/* menu */}
+        <section className="bg-paper rounded-2xl divide-y divide-line">
+          {[
+            { href: '/track', icon: MapPin, label: 'Захиалга хянах' },
+            { href: '/shipping', icon: Truck, label: 'Хүргэлтийн нөхцөл' },
+            { href: '/contact', icon: HelpCircle, label: 'Тусламж, холбоо барих' },
+            { href: '/privacy', icon: ShieldCheck, label: 'Нууцлалын бодлого' },
+          ].map(({ href, icon: Icon, label }) => (
+            <Link key={href} href={href} className="flex items-center gap-3 px-4 h-14 active:bg-sand/60">
+              <Icon size={19} strokeWidth={1.5} className="text-stone" />
+              <span className="flex-1 text-[14.5px]">{label}</span>
+              <ChevronRight size={17} className="text-mute" />
+            </Link>
+          ))}
+          <div className="flex items-center gap-3 px-4 h-14">
+            <Globe size={19} strokeWidth={1.5} className="text-stone" />
+            <span className="flex-1 text-[14.5px]">Хэл</span>
+            <div className="flex bg-sand rounded-full p-0.5">
+              {LANGS.map((l) => (
+                <button
+                  key={l.key}
+                  onClick={() => setLang(l.key)}
+                  className={`h-7 px-3 rounded-full text-[12px] transition-colors ${lang === l.key ? 'bg-ink text-ivory' : 'text-stone'}`}
+                >
+                  {l.short}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <button
+          onClick={signOut}
+          className="w-full bg-paper rounded-2xl h-14 flex items-center justify-center gap-2 text-[14.5px] text-live active:bg-sand/60"
+        >
+          <LogOut size={17} strokeWidth={1.6} /> Гарах
+        </button>
       </div>
     </main>
   );

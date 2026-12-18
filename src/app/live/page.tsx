@@ -1,113 +1,63 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { lives as catalogLives, fmtSchedule, type LiveSession } from '@/lib/catalog';
+import { type LiveSession } from '@/lib/catalog';
+import LiveGrid from '@/components/live/LiveGrid';
 import LiveCard from '@/components/ui/LiveCard';
-import LiveRanking from '@/components/live/LiveRanking';
-import { useI18n } from '@/lib/i18n';
 import { supabase } from '@/lib/auth';
 import { mapLiveRow } from '@/lib/liveSessions';
 
 export default function LivePage() {
-  const { d, pick } = useI18n();
-  const t = d.livePage;
-  const [dbLives, setDbLives] = useState<LiveSession[]>([]);
+  const [lives, setLives] = useState<LiveSession[]>([]);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    if (!supabase) return;
-
-    function fetch() {
+    if (!supabase) { setLoaded(true); return; }
+    let alive = true;
+    const load = () => {
       const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
       supabase!
         .from('live_sessions')
         .select('*')
-        .in('status', ['live', 'upcoming', 'replay'])
+        .in('status', ['live', 'replay'])
         .gte('created_at', cutoff)
         .order('created_at', { ascending: false })
+        .limit(60)
         .then(({ data, error }) => {
-          if (error) { console.error('[LivePage] Supabase error:', error.message, error.code); return; }
-          if (data) {
-            const catalogIds = new Set(catalogLives.map((l) => l.id));
-            const fresh = (data as Record<string, unknown>[])
-              .map(mapLiveRow)
-              .filter((l) => !catalogIds.has(l.id));
-            setDbLives(fresh);
-          }
+          if (!alive) return;
+          if (error) console.error('[LivePage]', error.message);
+          setLives(((data ?? []) as Record<string, unknown>[]).map(mapLiveRow));
+          setLoaded(true);
         });
-    }
-
-    fetch();
-    const id = setInterval(fetch, 30000);
-    return () => clearInterval(id);
+    };
+    load();
+    const id = setInterval(load, 30000);
+    return () => { alive = false; clearInterval(id); };
   }, []);
 
-  // Demo (catalog) lives are only shown while there is no real live on air
-  const realLiveCount = dbLives.filter((l) => l.status === 'live').length;
-  const demo = realLiveCount > 0 ? catalogLives.filter((l) => l.status !== 'live') : catalogLives;
-  const allLives = [...dbLives, ...demo];
-  const now = allLives.filter((l) => l.status === 'live').sort((a, b) => b.viewers - a.viewers);
-  const upcoming = allLives.filter((l) => l.status === 'upcoming');
-  const replays = allLives.filter((l) => l.status === 'replay');
+  const now = lives.filter((l) => l.status === 'live' && l.streamUrl);
+  const replays = lives.filter((l) => l.status === 'replay').slice(0, 12);
 
   return (
-    <div className="pb-32">
-      <header className="container-lux pt-5 md:pt-14">
-        <div className="flex items-center gap-2">
-          <span className="live-dot w-1.5 h-1.5 rounded-full bg-live" />
-          <span className="text-[12px] text-stone">{t.count(now.length)}</span>
-        </div>
-        <h1 className="display text-[34px] md:text-[72px] mt-1 leading-tight">{t.titleA}<em className="italic">{t.titleEm}</em></h1>
-      </header>
-
-      {/* Grip-style ranking */}
-      <section className="container-lux mt-4 md:mt-10">
-        <LiveRanking lives={now} />
-      </section>
-
-      {/* schedule */}
-      <section id="schedule" className="container-lux mt-16 md:mt-28 scroll-mt-28">
-        <div className="flex items-end justify-between mb-10">
-          <div>
-            <span className="eyebrow">{t.scheduleEyebrow}</span>
-            <h2 className="display text-[40px] md:text-[56px] mt-3">{t.upcoming}</h2>
+    <div className="bg-[#111] text-ivory min-h-screen pb-16">
+      <div className="max-w-[1400px] mx-auto px-4 md:px-8 pt-1 md:pt-6">
+        {loaded ? (
+          <LiveGrid lives={now} />
+        ) : (
+          <div className="py-32 flex justify-center">
+            <span className="w-7 h-7 border-2 border-ivory/15 border-t-ivory rounded-full animate-spin" />
           </div>
-        </div>
-        <ul className="border-t border-line">
-          {upcoming.map((l) => {
-            const s = fmtSchedule(l.startsAt!, d.weekdays);
-            return (
-              <li key={l.id} className="border-b border-line">
-                <Link href={`/live/${l.id}`} className="group grid grid-cols-[80px_1fr] md:grid-cols-[140px_96px_1fr_auto] items-center gap-5 md:gap-8 py-6">
-                  <span>
-                    <span className="display text-3xl md:text-4xl tabular-nums">{s.time}</span>
-                    <span className="block eyebrow mt-1">{s.weekday} · {s.day}</span>
-                  </span>
-                  <span className="hidden md:block aspect-[3/4] w-24 overflow-hidden bg-sand">
-                    <img src={l.img} alt="" className="w-full h-full object-cover" />
-                  </span>
-                  <span>
-                    <span className="display text-2xl md:text-3xl group-hover:text-gold transition-colors">{pick(l.title)}</span>
-                    <span className="block text-xs text-stone mt-1">@{l.host} · {t.items(l.productIds.length)}</span>
-                  </span>
-                  <span className="hidden md:inline-flex btn btn-line h-10 px-5">{t.remindMe}</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+        )}
 
-      {/* replays */}
-      {replays.length > 0 && (
-        <section id="replay" className="container-lux mt-16 md:mt-28 scroll-mt-28">
-          <span className="eyebrow">{t.past}</span>
-          <h2 className="display text-[40px] md:text-[56px] mt-3 mb-10">{t.replay}</h2>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
-            {replays.map((l) => <LiveCard key={l.id} live={l} />)}
-          </div>
-        </section>
-      )}
+        {replays.length > 0 && (
+          <section className="mt-14">
+            <h2 className="text-[17px] font-bold mb-3">Дахин үзэх</h2>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
+              {replays.map((l) => <LiveCard key={l.id} live={l} />)}
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
 }
