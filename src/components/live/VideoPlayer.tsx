@@ -26,7 +26,7 @@ function cfEmbedUrl(url: string): string | null {
   const match = url.match(/(?:cloudflarestream\.com|videodelivery\.net)\/([a-f0-9]{30,})\//i);
   const uid = match?.[1];
   if (!uid) return null;
-  return `https://iframe.cloudflarestream.com/${uid}?autoplay=true&controls=true&loop=false`;
+  return `https://iframe.cloudflarestream.com/${uid}?autoplay=false&controls=true&loop=false`;
 }
 
 function fbEmbedUrl(url: string) {
@@ -51,11 +51,9 @@ function ytEmbedUrl(url: string) {
 export default function VideoPlayer({ src, poster, isLive, externalMuted }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const cfIframeRef = useRef<HTMLIFrameElement>(null);
   const [muted, setMuted] = useState(true);
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [cfReady, setCfReady] = useState(false);
 
   // Sync externalMuted → YouTube iframe via postMessage
   useEffect(() => {
@@ -132,33 +130,14 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
     };
   }, [src]);
 
-  // Cloudflare Stream — load iframe only after user clicks (browser then allows audio autoplay)
+  // Cloudflare Stream — autoplay=false so Cloudflare shows its own play button.
+  // Clicking that button is a user gesture INSIDE the iframe → browser allows audio.
   if (src && isCloudflare(src)) {
     const embedUrl = cfEmbedUrl(src);
     if (embedUrl) {
-      if (!cfReady) {
-        return (
-          <div className="relative w-full h-full bg-ink flex items-center justify-center">
-            {poster && (
-              <img src={poster} alt="" className="absolute inset-0 w-full h-full object-cover kenburns opacity-60" />
-            )}
-            <button
-              onClick={() => setCfReady(true)}
-              className="relative z-10 flex flex-col items-center gap-3"
-            >
-              <div className="w-16 h-16 rounded-full bg-ivory/10 border border-ivory/30 flex items-center justify-center hover:bg-ivory/20 transition-colors">
-                <Volume2 size={28} strokeWidth={1} className="text-ivory" />
-              </div>
-              <span className="text-ivory/80 text-xs tracking-widest uppercase">Дуугаар үзэх</span>
-            </button>
-          </div>
-        );
-      }
-
       return (
         <div className="relative w-full h-full bg-ink">
           <iframe
-            ref={cfIframeRef}
             src={`${embedUrl}&muted=false`}
             className="absolute inset-0 w-full h-full"
             allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture"
