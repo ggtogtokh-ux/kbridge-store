@@ -6,10 +6,11 @@ import Link from 'next/link';
 import {
   BarChart2, Package, Radio, TrendingUp, Store as StoreIcon,
   Plus, Trash2, Play, Square, Eye,
-  X, Check, Upload, Edit2,
+  X, Check, Upload, Edit2, ShieldCheck,
 } from 'lucide-react';
 import BrowserStreamer from '@/components/live/BrowserStreamer';
 import { EnableOrderAlerts } from '@/components/layout/OrderNotifier';
+import UsersTab from '@/components/admin/UsersTab';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/auth';
 import { fmtPrice } from '@/lib/catalog';
@@ -21,7 +22,7 @@ import {
   type Store, type DbProduct, type DbOrder,
 } from '@/lib/db';
 
-type Tab = 'overview' | 'stores' | 'products' | 'live' | 'orders';
+type Tab = 'overview' | 'stores' | 'products' | 'live' | 'orders' | 'users';
 
 /* stats computed from real data inside component */
 
@@ -87,7 +88,7 @@ export default function DashboardPage() {
   // open a tab from the URL (e.g. order notification → /dashboard?tab=orders)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('tab') as Tab | null;
-    if (q && ['overview', 'stores', 'products', 'live', 'orders'].includes(q)) setTab(q); // eslint-disable-line react-hooks/set-state-in-effect
+    if (q && ['overview', 'stores', 'products', 'live', 'orders', 'users'].includes(q)) setTab(q); // eslint-disable-line react-hooks/set-state-in-effect
   }, []);
 
   // Realtime: auto-refresh orders on new insert
@@ -150,6 +151,7 @@ export default function DashboardPage() {
     ['products', <Package size={14} />, t.tabs.products],
     ['live',     <Radio size={14} />,   t.tabs.live],
     ['orders',   <TrendingUp size={14} />, t.tabs.orders],
+    ...(isAdmin ? [['users', <ShieldCheck size={14} />, x.users.tab] as [Tab, React.ReactNode, string]] : []),
   ];
 
 
@@ -437,6 +439,8 @@ export default function DashboardPage() {
         )}
 
         {/* ── ORDERS ── */}
+        {tab === 'users' && isAdmin && <UsersTab />}
+
         {tab === 'orders' && (
           <div>
             <OrdersTab myOrders={myOrders} statusCls={statusCls} t={t} updateOrderStatus={updateOrderStatus} loadStoreData={loadStoreData} />

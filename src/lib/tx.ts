@@ -119,6 +119,14 @@ const mn = {
     enable: 'Захиалгын мэдэгдэл асаах', enableSub: 'Шинэ захиалга орж ирэхэд утас/компьютерт мэдэгдэл ирнэ', enabled: 'Мэдэгдэл асаалттай',
     blocked: 'Мэдэгдэл браузерт хаалттай байна. Браузерын тохиргооноос зөвшөөрнө үү.', view: 'Харах', customer: 'Үйлчлүүлэгч',
   },
+  users: {
+    tab: 'Хэрэглэгчид', search: 'Имэйл, нэр эсвэл дэлгүүрээр хайх…', all: 'Бүгд', buyer: 'Худалдан авагч', seller: 'Худалдагч', admin: 'Админ',
+    store: 'Дэлгүүр', noStore: 'Дэлгүүргүй', joined: 'Бүртгүүлсэн', none: 'Хэрэглэгч олдсонгүй', you: 'Та',
+    confirmAdmin: (e: string) => `${e}-д БҮХ эрх (админ) өгөх үү?`, confirmRole: (e: string, r: string) => `${e} → ${r} болгох уу?`,
+    changed: (e: string, r: string) => `${e} → ${r} боллоо ✓`, selfDemote: 'Өөрийнхөө админ эрхийг хасах боломжгүй.',
+    hint: 'Хэрэглэгч сайтад дор хаяж нэг удаа нэвтэрсэн байх ёстой. Role өөрчлөгдсөний дараа тэр хүн хуудсаа refresh хийнэ.',
+    loadFail: 'Хэрэглэгчдийг ачаалж чадсангүй',
+  },
   notFound: { title: 'Хуудас олдсонгүй', sub: 'Та хайж буй хуудас устгагдсан, нэр нь өөрчлөгдсөн эсвэл байхгүй байна.' },
 };
 
@@ -237,6 +245,14 @@ const ko: X = {
     enable: '주문 알림 켜기', enableSub: '새 주문이 들어오면 휴대폰/PC로 알림을 받습니다', enabled: '알림 켜짐',
     blocked: '브라우저에서 알림이 차단되어 있습니다. 브라우저 설정에서 허용해 주세요.', view: '보기', customer: '고객',
   },
+  users: {
+    tab: '회원', search: '이메일, 이름 또는 스토어로 검색…', all: '전체', buyer: '구매자', seller: '셀러', admin: '관리자',
+    store: '스토어', noStore: '스토어 없음', joined: '가입일', none: '회원을 찾을 수 없습니다', you: '나',
+    confirmAdmin: (e) => `${e}에게 모든 권한(관리자)을 부여할까요?`, confirmRole: (e, r) => `${e} → ${r}(으)로 변경할까요?`,
+    changed: (e, r) => `${e} → ${r} 변경 완료 ✓`, selfDemote: '자신의 관리자 권한은 해제할 수 없습니다.',
+    hint: '회원은 최소 한 번 로그인해야 합니다. 권한 변경 후 해당 회원이 페이지를 새로고침하면 적용됩니다.',
+    loadFail: '회원 목록을 불러오지 못했습니다',
+  },
   notFound: { title: '페이지를 찾을 수 없습니다', sub: '찾으시는 페이지가 삭제되었거나 주소가 변경되었습니다.' },
 };
 
@@ -352,6 +368,14 @@ const en: X = {
     newOrder: '🛍 New order!', body: (p, price, who) => `${p} · ${price} · ${who}`,
     enable: 'Turn on order alerts', enableSub: 'Get a notification on your phone/computer when a new order comes in', enabled: 'Alerts on',
     blocked: 'Notifications are blocked in your browser. Allow them in browser settings.', view: 'View', customer: 'Customer',
+  },
+  users: {
+    tab: 'Users', search: 'Search by email, name or store…', all: 'All', buyer: 'Buyer', seller: 'Seller', admin: 'Admin',
+    store: 'Store', noStore: 'No store', joined: 'Joined', none: 'No users found', you: 'You',
+    confirmAdmin: (e) => `Give ${e} FULL admin access?`, confirmRole: (e, r) => `Change ${e} to ${r}?`,
+    changed: (e, r) => `${e} → ${r} ✓`, selfDemote: "You can't remove your own admin role.",
+    hint: 'The user must have signed in at least once. After a role change they just refresh the page.',
+    loadFail: 'Could not load users',
   },
   notFound: { title: 'Page not found', sub: "The page you're looking for was removed, renamed or doesn't exist." },
 };

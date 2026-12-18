@@ -50,3 +50,14 @@ export async function requireSeller(req: Request, db: SupabaseClient): Promise<S
 
   return { userId: user.id, role, storeId: (store?.id as string) ?? null };
 }
+
+/** Verify the caller is an admin (Authorization: Bearer <supabase access token>). */
+export async function requireAdmin(req: Request, db: SupabaseClient): Promise<{ userId: string } | { error: string; status: number }> {
+  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
+  if (!token) return { error: 'Unauthorized', status: 401 };
+  const { data: { user }, error } = await db.auth.getUser(token);
+  if (error || !user) return { error: 'Unauthorized', status: 401 };
+  const { data: profile } = await db.from('profiles').select('role').eq('id', user.id).maybeSingle();
+  if (profile?.role !== 'admin') return { error: 'Admin only', status: 403 };
+  return { userId: user.id };
+}

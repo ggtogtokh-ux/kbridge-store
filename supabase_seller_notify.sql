@@ -78,3 +78,14 @@ NOTIFY pgrst, 'reload schema';
 
 -- ── Шалгах: role = seller гэж гарвал болсон ──
 SELECT id, email, role FROM profiles WHERE lower(email) = lower('HWJUDO@gmail.com');
+
+-- ── 7. Хэрэглэгчийн имэйлийг нийтэд ил харуулахгүй (өөрийнхөө + админ л харна) ──
+DROP POLICY IF EXISTS "Public read" ON profiles;
+DROP POLICY IF EXISTS "profiles_own_or_admin_read" ON profiles;
+CREATE OR REPLACE FUNCTION is_admin() RETURNS BOOLEAN
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND role = 'admin')
+$$;
+CREATE POLICY "profiles_own_or_admin_read" ON profiles FOR SELECT USING (
+  auth.uid() = id OR is_admin()
+);
