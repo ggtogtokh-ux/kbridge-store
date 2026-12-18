@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Video, VideoOff, SwitchCamera, X, Eye, Link2, Check, AlertCircle, RefreshCw } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, SwitchCamera, X, Eye, Link2, Check, AlertCircle, RefreshCw, Send } from 'lucide-react';
+import { useAuth } from '@/lib/auth';
 import { getIceServers } from '@/lib/iceServers';
 import { supabase } from '@/lib/auth';
 
@@ -20,13 +21,11 @@ type Props = {
   onEnd?: () => void;
 };
 
-const isPortrait = () => typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
-
 function videoConstraints(facing: Facing): MediaTrackConstraints {
-  // Ask for a 9:16 frame on phones held upright, 16:9 otherwise
-  return isPortrait()
-    ? { facingMode: facing, width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 30, max: 30 } }
-    : { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } };
+  // Constraints are in the camera sensor's (landscape) orientation. Asking for portrait
+  // sizes makes iPhones pick a cropped/zoomed mode, so request the native 16:9 mode —
+  // the browser rotates frames to match how the phone is held.
+  return { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } };
 }
 
 /** Full-screen, Instagram/TikTok-style broadcaster studio (WHIP → Cloudflare Stream). */
@@ -50,6 +49,13 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [copied, setCopied] = useState(false);
   const [showObs, setShowObs] = useState(false);
+  const [fit, setFit] = useState<'cover' | 'contain'>('cover');
+  const [zoom, setZoom] = useState<{ min: number; max: number; value: number } | null>(null);
+  const [reply, setReply] = useState('');
+  const replyRef = useRef<HTMLInputElement>(null);
+  const channelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
+  const { user } = useAuth();
+  const hostName = user?.name ?? 'Host';
 
   /* ── camera ── */
   useEffect(() => {
@@ -75,6 +81,7 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
       });
       streamRef.current = s;
       if (videoRef.current) videoRef.current.srcObject = s;
+      readZoom(s.getVideoTracks()[0]);
       setCamReady(true);
     } catch (e) {
       const name = e instanceof DOMException ? e.name : '';
@@ -102,10 +109,38 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
       if (old) { s.removeTrack(old); old.stop(); }
       s.addTrack(newTrack);
       if (videoRef.current) videoRef.current.srcObject = s;
+      readZoom(newTrack);
       setFacing(next);
     } catch {
       setError('Камер солих боломжгүй байна (энэ төхөөрөмжид нэг л камер байж магадгүй).');
     }
+  }
+
+  /** Show the camera's real framing: fill the screen only when the frame is portrait. */
+  function updateFit() {
+    const v = videoRef.current;
+    if (!v || !v.videoWidth) return;
+    setFit(v.videoHeight >= v.videoWidth ? 'cover' : 'contain');
+  }
+
+  function readZoom(track?: MediaStreamTrack) {
+    const caps = (track?.getCapabilities?.() ?? {}) as MediaTrackCapabilities & { zoom?: { min: number; max: number } };
+    const settings = (track?.getSettings?.() ?? {}) as MediaTrackSettings & { zoom?: number };
+    if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+      setZoom({ min: caps.zoom.min, max: caps.zoom.max, value: settings.zoom ?? caps.zoom.min });
+    } else {
+      setZoom(null);
+    }
+  }
+
+  async function setZoomLevel(value: number) {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track || !zoom) return;
+    const v = Math.min(zoom.max, Math.max(zoom.min, value));
+    try {
+      await track.applyConstraints({ advanced: [{ zoom: v } as MediaTrackConstraintSet] });
+      setZoom({ ...zoom, value: v });
+    } catch { /* not supported */ }
   }
 
   /* ── WHIP ── */
@@ -224,16 +259,31 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
     const ch = sb
       .channel(`live-room-${sessionId}`, { config: { broadcast: { self: false } } })
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
-        setMsgs((m) => [...m.slice(-60), { id: msgId.current++, user: payload.userName as string, text: payload.text as string }]);
+        setMsgs((m) => [...m.slice(-60), { id: msgId.current++, user: payload.userName as string, text: payload.text as string, kind: payload.kind as string | undefined }]);
       })
       .on('presence', { event: 'sync' }, () => setViewers(Object.keys(ch.presenceState()).length))
       .subscribe();
-    return () => { ch.unsubscribe(); };
+    channelRef.current = ch;
+    return () => { ch.unsubscribe(); channelRef.current = null; };
   }, [sessionId]);
 
   useEffect(() => {
     chatBoxRef.current?.scrollTo({ top: chatBoxRef.current.scrollHeight, behavior: 'smooth' });
   }, [msgs]);
+
+  /* ── host reply ── */
+  function sendReply() {
+    const text = reply.trim();
+    if (!text || !sessionId) return;
+    setReply('');
+    setMsgs((m) => [...m.slice(-60), { id: msgId.current++, user: hostName, text, kind: 'host' }]);
+    channelRef.current?.send({ type: 'broadcast', event: 'chat', payload: { userName: hostName, text, kind: 'host' } });
+    supabase?.from('live_chat_messages').insert({ live_id: sessionId, user_name: hostName, user_key: user?.id ?? 'host', text, kind: 'host' });
+  }
+  function replyTo(name: string) {
+    setReply(`@${name} `);
+    replyRef.current?.focus();
+  }
 
   /* ── controls ── */
   function toggleVideo() {
@@ -282,7 +332,9 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
           autoPlay
           muted
           playsInline
-          className="absolute inset-0 w-full h-full object-cover"
+          onLoadedMetadata={updateFit}
+          onResize={updateFit}
+          className={`absolute inset-0 w-full h-full ${fit === 'cover' ? 'object-cover' : 'object-contain'}`}
           style={{ transform: facing === 'user' ? 'scaleX(-1)' : undefined }}
         />
         {!videoOn && (
@@ -343,19 +395,23 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
         {status === 'live' && (
           <div
             ref={chatBoxRef}
-            className="absolute left-3 right-20 bottom-[calc(env(safe-area-inset-bottom)+110px)] max-h-[32vh] overflow-y-auto no-scrollbar space-y-1.5 [mask-image:linear-gradient(to_bottom,transparent,black_25%)] pt-6"
+            className="absolute left-3 right-16 bottom-[calc(env(safe-area-inset-bottom)+168px)] max-h-[30vh] overflow-y-auto no-scrollbar space-y-1.5 [mask-image:linear-gradient(to_bottom,transparent,black_25%)] pt-6"
           >
             {msgs.length === 0 && (
-              <p className="inline-block bg-black/35 backdrop-blur-sm rounded-2xl px-3 py-1.5 text-[12.5px] text-ivory/70">Үзэгчдийн сэтгэгдэл энд харагдана</p>
+              <p className="inline-block bg-black/35 backdrop-blur-sm rounded-2xl px-3 py-1.5 text-[12.5px] text-ivory/70">Үзэгчдийн сэтгэгдэл энд харагдана · дарж хариулна</p>
             )}
             {msgs.map((m) => (
               <div key={m.id} className="fade-up">
                 {m.kind === 'order' ? (
                   <p className="inline-block bg-gold/90 text-ink rounded-2xl px-3 py-1.5 text-[13px] font-medium">🛍 {m.user} захиалга өглөө: {m.text}</p>
                 ) : (
-                  <p className="inline-block bg-black/35 backdrop-blur-sm rounded-2xl px-3 py-1.5 text-[13.5px] leading-snug">
-                    <span className="font-semibold text-ivory/70 mr-1.5">{m.user}</span>{m.text}
-                  </p>
+                  <button
+                    type="button"
+                    onClick={() => m.kind !== 'host' && replyTo(m.user)}
+                    className={`inline-block text-left rounded-2xl px-3 py-1.5 text-[13.5px] leading-snug backdrop-blur-sm ${m.kind === 'host' ? 'bg-live/80' : 'bg-black/35 active:bg-black/55'}`}
+                  >
+                    <span className={`font-semibold mr-1.5 ${m.kind === 'host' ? 'text-ivory' : 'text-ivory/70'}`}>{m.kind === 'host' ? `${m.user} · Host` : m.user}</span>{m.text}
+                  </button>
                 )}
               </div>
             ))}
@@ -363,7 +419,37 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
         )}
 
         {/* bottom controls */}
-        <div className="absolute inset-x-0 bottom-0 pb-[max(env(safe-area-inset-bottom),18px)] px-5">
+        <div className="absolute inset-x-0 bottom-0 pb-[max(env(safe-area-inset-bottom),18px)] px-4">
+          {zoom && (
+            <div className="flex justify-center gap-2 mb-3">
+              {[zoom.min, 1, 2].filter((z, i, a) => z >= zoom.min && z <= zoom.max && a.indexOf(z) === i).map((z) => (
+                <button
+                  key={z}
+                  onClick={() => setZoomLevel(z)}
+                  className={`h-8 min-w-8 px-2 rounded-full text-[11px] font-semibold backdrop-blur-md ${Math.abs(zoom.value - z) < 0.05 ? 'bg-ivory text-ink' : 'bg-black/40'}`}
+                >
+                  {Number(z.toFixed(1))}x
+                </button>
+              ))}
+            </div>
+          )}
+          {status === 'live' && (
+            <form onSubmit={(e) => { e.preventDefault(); sendReply(); }} className="mb-3 flex items-center bg-black/40 backdrop-blur-md border border-ivory/15 rounded-full pl-4 pr-1 h-11">
+              <input
+                ref={replyRef}
+                value={reply}
+                onChange={(e) => setReply(e.target.value)}
+                placeholder="Үзэгчдэд хариу бичих…"
+                enterKeyHint="send"
+                className="flex-1 min-w-0 bg-transparent text-[14px] outline-none placeholder:text-ivory/55"
+              />
+              {reply.trim() && (
+                <button type="submit" className="w-9 h-9 rounded-full bg-live flex items-center justify-center" aria-label="Илгээх">
+                  <Send size={15} />
+                </button>
+              )}
+            </form>
+          )}
           <div className="flex items-center justify-between">
             <button onClick={toggleAudio} className={`${ctrl} ${audioOn ? 'bg-black/40' : 'bg-live'}`} aria-label="Микрофон">
               {audioOn ? <Mic size={20} /> : <MicOff size={20} />}

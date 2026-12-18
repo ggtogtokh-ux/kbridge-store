@@ -234,6 +234,12 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
 function WhepPlayer({ src, poster, isLive, externalMuted }: { src: string; poster?: string; isLive?: boolean; externalMuted?: boolean }) {
   const { videoRef, connected } = useWhep(src);
   const [localMuted, setLocalMuted] = useState(true);
+  const [fit, setFit] = useState<'cover' | 'contain'>('cover');
+  // Fill the screen only for portrait frames; show landscape video whole (no zoom/crop)
+  const updateFit = () => {
+    const v = videoRef.current;
+    if (v?.videoWidth) setFit(v.videoHeight >= v.videoWidth ? 'cover' : 'contain');
+  };
   const muted = externalMuted === undefined ? localMuted : externalMuted !== false;
 
   useEffect(() => {
@@ -248,7 +254,15 @@ function WhepPlayer({ src, poster, isLive, externalMuted }: { src: string; poste
       {!connected && poster && (
         <img src={poster} alt="" className="absolute inset-0 w-full h-full object-cover opacity-60" />
       )}
-      <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover" muted playsInline autoPlay />
+      <video
+        ref={videoRef}
+        onLoadedMetadata={updateFit}
+        onResize={updateFit}
+        className={`absolute inset-0 w-full h-full ${fit === 'cover' ? 'object-cover' : 'object-contain'}`}
+        muted
+        playsInline
+        autoPlay
+      />
       {!connected && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink/50">
           <div className="w-8 h-8 border-2 border-ivory/20 border-t-ivory rounded-full animate-spin" />

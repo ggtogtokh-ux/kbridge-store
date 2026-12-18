@@ -128,6 +128,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
           id: idRef.current++,
           user: payload.userName as string,
           text: payload.text as string,
+          kind: payload.kind === 'host' || payload.kind === 'order' ? payload.kind : undefined,
         }]);
       })
       .on('broadcast', { event: 'pin' }, ({ payload }) => {
