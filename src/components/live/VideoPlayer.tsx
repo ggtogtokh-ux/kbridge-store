@@ -10,8 +10,6 @@ type Props = {
   externalMuted?: boolean;
 };
 
-type CfPlayer = { muted: boolean; play: () => Promise<void> };
-
 function isYouTube(url: string) {
   return url.includes('youtube.com') || url.includes('youtu.be') || url.startsWith('channel:') || url.startsWith('@');
 }
@@ -54,21 +52,10 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
   const videoRef = useRef<HTMLVideoElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const cfIframeRef = useRef<HTMLIFrameElement>(null);
-  const cfPlayerRef = useRef<CfPlayer | null>(null);
   const [muted, setMuted] = useState(true);
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [cfUnmuted, setCfUnmuted] = useState(false);
-
-  // Load Cloudflare Stream SDK once
-  useEffect(() => {
-    if (!src || !isCloudflare(src)) return;
-    if (document.getElementById('cf-stream-sdk')) return;
-    const script = document.createElement('script');
-    script.id = 'cf-stream-sdk';
-    script.src = 'https://embed.cloudflarestream.com/embed/sdk.latest.js';
-    document.head.appendChild(script);
-  }, [src]);
+  const [cfReady, setCfReady] = useState(false);
 
   // Sync externalMuted → YouTube iframe via postMessage
   useEffect(() => {
@@ -145,40 +132,38 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
     };
   }, [src]);
 
-  // Cloudflare Stream — iframe embed with SDK-controlled audio
+  // Cloudflare Stream — load iframe only after user clicks (browser then allows audio autoplay)
   if (src && isCloudflare(src)) {
     const embedUrl = cfEmbedUrl(src);
     if (embedUrl) {
-      function handleCfUnmute() {
-        const w = window as unknown as { Stream?: (el: HTMLIFrameElement) => CfPlayer };
-        if (w.Stream && cfIframeRef.current) {
-          if (!cfPlayerRef.current) {
-            cfPlayerRef.current = w.Stream(cfIframeRef.current);
-          }
-          cfPlayerRef.current.muted = false;
-          cfPlayerRef.current.play().catch(() => {});
-        }
-        setCfUnmuted(true);
+      if (!cfReady) {
+        return (
+          <div className="relative w-full h-full bg-ink flex items-center justify-center">
+            {poster && (
+              <img src={poster} alt="" className="absolute inset-0 w-full h-full object-cover kenburns opacity-60" />
+            )}
+            <button
+              onClick={() => setCfReady(true)}
+              className="relative z-10 flex flex-col items-center gap-3"
+            >
+              <div className="w-16 h-16 rounded-full bg-ivory/10 border border-ivory/30 flex items-center justify-center hover:bg-ivory/20 transition-colors">
+                <Volume2 size={28} strokeWidth={1} className="text-ivory" />
+              </div>
+              <span className="text-ivory/80 text-xs tracking-widest uppercase">Дуугаар үзэх</span>
+            </button>
+          </div>
+        );
       }
 
       return (
-        <div className="relative w-full h-full bg-ink group">
+        <div className="relative w-full h-full bg-ink">
           <iframe
             ref={cfIframeRef}
-            src={`${embedUrl}&muted=true`}
+            src={`${embedUrl}&muted=false`}
             className="absolute inset-0 w-full h-full"
             allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture"
             allowFullScreen
           />
-          <div className="absolute bottom-0 inset-x-0 p-4 flex items-center justify-end opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity bg-gradient-to-t from-ink/60 to-transparent pointer-events-none">
-            <button
-              onClick={handleCfUnmute}
-              className="pointer-events-auto text-ivory/80 hover:text-ivory transition-colors"
-              title="Дуу асаах"
-            >
-              {cfUnmuted ? <Volume2 size={18} strokeWidth={1.5} /> : <VolumeX size={18} strokeWidth={1.5} />}
-            </button>
-          </div>
         </div>
       );
     }
