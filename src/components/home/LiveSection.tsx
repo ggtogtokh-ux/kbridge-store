@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { lives as catalogLives, fmtSchedule, type LiveSession } from '@/lib/catalog';
 import { useI18n } from '@/lib/i18n';
-import LiveCard from '@/components/ui/LiveCard';
+import LiveRanking from '@/components/live/LiveRanking';
 import SectionHeader from '@/components/ui/SectionHeader';
 import { fetchLiveNow } from '@/lib/liveSessions';
 
@@ -33,13 +33,7 @@ export default function LiveSection() {
       </div>
 
       <div className="container-lux">
-        <div className="flex lg:grid lg:grid-cols-4 gap-4 md:gap-5 overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-5 px-5 md:mx-0 md:px-0">
-          {now.map((l) => (
-            <div key={l.id} className="snap-start shrink-0 w-[68%] sm:w-[42%] lg:w-auto">
-              <LiveCard live={l} />
-            </div>
-          ))}
-        </div>
+        <LiveRanking lives={now} showChips={false} />
 
         <div className="mt-16 grid md:grid-cols-[200px_1fr] gap-6 md:gap-10 border-t border-line pt-10">
           <div>

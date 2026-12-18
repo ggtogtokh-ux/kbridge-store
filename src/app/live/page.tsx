@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { lives as catalogLives, fmtSchedule, type LiveSession } from '@/lib/catalog';
 import LiveCard from '@/components/ui/LiveCard';
+import LiveRanking from '@/components/live/LiveRanking';
 import { useI18n } from '@/lib/i18n';
 import { supabase } from '@/lib/auth';
 import { mapLiveRow } from '@/lib/liveSessions';
@@ -46,30 +47,26 @@ export default function LivePage() {
   const demo = realLiveCount > 0 ? catalogLives.filter((l) => l.status !== 'live') : catalogLives;
   const allLives = [...dbLives, ...demo];
   const now = allLives.filter((l) => l.status === 'live').sort((a, b) => b.viewers - a.viewers);
-  const [featured, ...rest] = now;
   const upcoming = allLives.filter((l) => l.status === 'upcoming');
   const replays = allLives.filter((l) => l.status === 'replay');
 
   return (
     <div className="pb-32">
-      <header className="container-lux pt-14 md:pt-20 mb-12 md:mb-16">
-        <div className="flex items-center gap-3">
+      <header className="container-lux pt-5 md:pt-14">
+        <div className="flex items-center gap-2">
           <span className="live-dot w-1.5 h-1.5 rounded-full bg-live" />
-          <span className="eyebrow">{t.count(now.length)}</span>
+          <span className="text-[12px] text-stone">{t.count(now.length)}</span>
         </div>
-        <h1 className="display text-[56px] md:text-[96px] mt-3">{t.titleA}<em className="italic">{t.titleEm}</em></h1>
+        <h1 className="display text-[34px] md:text-[72px] mt-1 leading-tight">{t.titleA}<em className="italic">{t.titleEm}</em></h1>
       </header>
 
-      {/* featured + grid */}
-      <section className="container-lux grid lg:grid-cols-[1.15fr_2fr] gap-4 md:gap-5">
-        {featured && <LiveCard live={featured} large />}
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 md:gap-5">
-          {rest.map((l) => <LiveCard key={l.id} live={l} />)}
-        </div>
+      {/* Grip-style ranking */}
+      <section className="container-lux mt-4 md:mt-10">
+        <LiveRanking lives={now} />
       </section>
 
       {/* schedule */}
-      <section id="schedule" className="container-lux mt-28 scroll-mt-28">
+      <section id="schedule" className="container-lux mt-16 md:mt-28 scroll-mt-28">
         <div className="flex items-end justify-between mb-10">
           <div>
             <span className="eyebrow">{t.scheduleEyebrow}</span>
@@ -103,7 +100,7 @@ export default function LivePage() {
 
       {/* replays */}
       {replays.length > 0 && (
-        <section id="replay" className="container-lux mt-28 scroll-mt-28">
+        <section id="replay" className="container-lux mt-16 md:mt-28 scroll-mt-28">
           <span className="eyebrow">{t.past}</span>
           <h2 className="display text-[40px] md:text-[56px] mt-3 mb-10">{t.replay}</h2>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">

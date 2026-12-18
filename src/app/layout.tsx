@@ -1,9 +1,10 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter, Cormorant_Garamond, Noto_Sans_KR, Noto_Serif_KR } from 'next/font/google';
 import './globals.css';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import CartDrawer from '@/components/layout/CartDrawer';
+import BottomNav from '@/components/layout/BottomNav';
 import { CartProvider } from '@/lib/cart';
 import { LangProvider } from '@/lib/i18n';
 import { AuthProvider } from '@/lib/auth';
@@ -32,10 +33,13 @@ export const metadata: Metadata = {
   keywords: 'лайв дэлгүүр, live commerce, 라이브 커머스, онлайн дэлгүүр, Монгол, KBridge',
 };
 
+// viewport-fit=cover lets the bottom tab bar / live player respect the iPhone home indicator
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#111111' };
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="mn" className={`${inter.variable} ${cormorant.variable} ${notoSans.variable} ${notoSerif.variable}`}>
-      <body className="min-h-screen flex flex-col">
+      <body className="min-h-screen flex flex-col pb-[calc(58px+env(safe-area-inset-bottom))] lg:pb-0">
         <LangProvider>
           <AuthProvider>
             <CartProvider>
@@ -43,6 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <main className="flex-1">{children}</main>
               <Footer />
               <CartDrawer />
+              <BottomNav />
             </CartProvider>
           </AuthProvider>
         </LangProvider>

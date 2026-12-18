@@ -16,7 +16,7 @@ function ytCardEmbed(url: string) {
 }
 
 /** Muted real-time preview of a browser (WebRTC) live — only connects while the card is on screen. */
-function WhepPreview({ src }: { src: string }) {
+export function WhepPreview({ src }: { src: string }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
