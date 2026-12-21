@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { checkQPayPayment } from '@/lib/qpay';
+import { ADMIN_EMAIL, emailHtml, sendEmail, siteUrl } from '@/lib/email';
 
 export function adminDb(): SupabaseClient {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
@@ -36,7 +37,42 @@ export async function markPaid(db: SupabaseClient, inv: Invoice) {
     // pending → confirmed (keeps the status flow the dashboard already understands)
     await db.from('orders').update({ status: 'confirmed' }).in('id', ids).eq('status', 'pending');
   }
-  await db.from('qpay_invoices').update({ status: 'paid', paid_at: now }).eq('sender_no', inv.sender_no);
+  // only the request that actually flips pending → paid sends the emails (callback + polling can race)
+  const { data: flipped } = await db.from('qpay_invoices').update({ status: 'paid', paid_at: now })
+    .eq('sender_no', inv.sender_no).neq('status', 'paid').select('sender_no');
+  if (flipped?.length && ids.length) await notifyPaid(db, ids).catch((e) => console.error('[notifyPaid]', e));
+}
+
+/** Email the seller(s) and the admin inbox about a paid order. */
+async function notifyPaid(db: SupabaseClient, ids: string[]) {
+  const { data: orders } = await db.from('orders').select('*').in('id', ids);
+  if (!orders?.length) return;
+  const byStore = new Map<string, typeof orders>();
+  orders.forEach((o) => { const k = o.store_id ?? '—'; byStore.set(k, [...(byStore.get(k) ?? []), o]); });
+
+  const storeIds = [...byStore.keys()].filter((k) => k !== '—');
+  const { data: stores } = storeIds.length ? await db.from('stores').select('id, name, owner_id').in('id', storeIds) : { data: [] };
+  const rowsFor = (os: typeof orders) => {
+    const o0 = os[0];
+    return [
+      ...os.map((o, i) => [`${i + 1}. ${o.product_name ?? 'Бараа'}`, `×${o.quantity} · ${Number(o.total ?? 0).toLocaleString('en-US')}₮`] as [string, unknown]),
+      ['Нийт', `${os.reduce((t, o) => t + Number(o.total ?? 0), 0).toLocaleString('en-US')}₮`],
+      ['Захиалагч', o0.customer_name], ['Утас', o0.phone], ['Хаяг', o0.address],
+    ] as [string, unknown][];
+  };
+
+  for (const [storeId, os] of byStore) {
+    const st = (stores ?? []).find((x: { id: string }) => x.id === storeId) as { name: string; owner_id: string } | undefined;
+    if (st?.owner_id) {
+      const { data: u } = await db.auth.admin.getUserById(st.owner_id);
+      if (u?.user?.email) {
+        await sendEmail(u.user.email, `🛍 Шинэ төлөгдсөн захиалга — ${st.name}`,
+          emailHtml('Шинэ захиалга (төлбөр орсон)', rowsFor(os), { label: 'Захиалга харах', url: `${siteUrl()}/dashboard?tab=orders` }));
+      }
+    }
+  }
+  await sendEmail(ADMIN_EMAIL, `🛍 Төлөгдсөн захиалга (${orders.length})`,
+    emailHtml('Төлөгдсөн захиалга', rowsFor(orders), { label: 'Dashboard', url: `${siteUrl()}/dashboard?tab=orders` }));
 }
 
 /** Verify with QPay (never trust the caller) and settle if fully paid. */

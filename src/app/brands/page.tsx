@@ -76,7 +76,7 @@ export default function BrandsPage() {
               {t.sellerSub}
             </p>
           </div>
-          <Link href="/dashboard" className="btn btn-light">{t.apply}</Link>
+          <Link href="/seller/apply" className="btn btn-light">{t.apply}</Link>
         </div>
       </section>
     </div>

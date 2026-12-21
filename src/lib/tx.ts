@@ -158,6 +158,23 @@ const mn = {
     noRec: 'Энэ төхөөрөмж бичлэг хийх боломжгүй — зөвхөн лайв дууснa.', recording: 'REC', size: (mb: string) => `${mb} MB`,
     visible: 'Нийтэд харагдана', hidden: 'Нуусан', show: 'Нийтлэх', hide: 'Нуух', replayOk: 'Бичлэгтэй', noReplay: 'Бичлэггүй',
   },
+  apply: {
+    title: 'Худалдагч болох', sub: 'Дэлгүүрээ KBridge дээр нээж, лайваар бараагаа зараарай. Өргөдлийг 1–2 ажлын өдөрт хянана.',
+    storeName: 'Дэлгүүрийн нэр *', category: 'Ангилал', phone: 'Утас *', social: 'Instagram / Facebook', socialPh: '@mystore эсвэл холбоос',
+    desc: 'Юу зарах вэ?', descPh: 'Барааны төрөл, үнийн түвшин, одоо хаана зардаг гэх мэт', send: 'Өргөдөл илгээх', sending: 'Илгээж байна…',
+    login: 'Өргөдөл гаргахын тулд нэвтэрнэ үү', pending: 'Таны өргөдөл хянагдаж байна', pendingSub: 'Хариуг имэйлээр болон энд мэдэгдэнэ.',
+    approved: 'Өргөдөл зөвшөөрөгдсөн 🎉', approvedSub: 'Одоо дэлгүүрээ тохируулж, бараа нэмнэ үү.', goStore: 'Миний дэлгүүр',
+    rejected: 'Өргөдөл татгалзсан', again: 'Дахин өргөдөл гаргах', already: 'Та аль хэдийн худалдагч байна.', err: 'Илгээхэд алдаа гарлаа',
+    become: 'Худалдагч болох', becomeSub: 'Өөрийн дэлгүүрээ нээж лайваар зараарай',
+    tab: 'Өргөдлүүд', none: 'Өргөдөл алга', approve: 'Зөвшөөрөх', reject: 'Татгалзах', reasonPh: 'Татгалзсан шалтгаан (заавал биш)',
+    stPending: 'Хүлээгдэж буй', stApproved: 'Зөвшөөрсөн', stRejected: 'Татгалзсан', newApp: '📝 Шинэ худалдагчийн өргөдөл', email: 'Имэйл',
+    confirmApprove: (n: string) => `"${n}"-г зөвшөөрч худалдагч болгох уу? Дэлгүүр нь автоматаар үүснэ.`,
+  },
+  mail: {
+    to: 'info@k-bridge.app', opened: 'Имэйл апп тань нээгдлээ — "Илгээх" (Send) дарж илгээнэ үү.',
+    noApp: 'Имэйл апп нээгдээгүй бол info@k-bridge.app хаяг руу өөрийн имэйлээсээ шууд бичнэ үү.', copy: 'Хаяг хуулах', copied: 'Хуулагдлаа ✓',
+    viaMail: 'Имэйлээр илгээх', applySubject: (n: string) => `Худалдагчийн өргөдөл — ${n}`, contactSubject: (n: string) => `KBridge сайтаас — ${n}`,
+  },
   notFound: { title: 'Хуудас олдсонгүй', sub: 'Та хайж буй хуудас устгагдсан, нэр нь өөрчлөгдсөн эсвэл байхгүй байна.' },
 };
 
@@ -315,6 +332,23 @@ const ko: X = {
     noRec: '이 기기는 녹화를 지원하지 않습니다 — 라이브만 종료됩니다.', recording: 'REC', size: (mb) => `${mb} MB`,
     visible: '공개', hidden: '비공개', show: '공개하기', hide: '숨기기', replayOk: '녹화 있음', noReplay: '녹화 없음',
   },
+  apply: {
+    title: '셀러 입점 신청', sub: 'KBridge에 스토어를 열고 라이브로 판매하세요. 신청은 영업일 기준 1–2일 내 검토됩니다.',
+    storeName: '스토어 이름 *', category: '카테고리', phone: '전화 *', social: 'Instagram / Facebook', socialPh: '@mystore 또는 링크',
+    desc: '무엇을 판매하나요?', descPh: '상품 종류, 가격대, 현재 판매 채널 등', send: '신청하기', sending: '보내는 중…',
+    login: '신청하려면 로그인하세요', pending: '신청을 검토 중입니다', pendingSub: '결과는 이메일과 이 페이지로 안내됩니다.',
+    approved: '신청이 승인되었습니다 🎉', approvedSub: '이제 스토어를 설정하고 상품을 등록하세요.', goStore: '내 스토어',
+    rejected: '신청이 거절되었습니다', again: '다시 신청하기', already: '이미 셀러입니다.', err: '전송 중 오류가 발생했습니다',
+    become: '셀러 입점하기', becomeSub: '내 스토어를 열고 라이브로 판매하세요',
+    tab: '입점 신청', none: '신청이 없습니다', approve: '승인', reject: '거절', reasonPh: '거절 사유 (선택)',
+    stPending: '대기', stApproved: '승인됨', stRejected: '거절됨', newApp: '📝 새 셀러 신청', email: '이메일',
+    confirmApprove: (n) => `"${n}"을(를) 승인하고 셀러로 지정할까요? 스토어가 자동으로 생성됩니다.`,
+  },
+  mail: {
+    to: 'info@k-bridge.app', opened: '메일 앱이 열렸습니다 — "보내기"를 눌러 전송하세요.',
+    noApp: '메일 앱이 열리지 않으면 본인 이메일로 info@k-bridge.app 에 직접 보내주세요.', copy: '주소 복사', copied: '복사됨 ✓',
+    viaMail: '이메일로 보내기', applySubject: (n) => `셀러 입점 신청 — ${n}`, contactSubject: (n) => `KBridge 문의 — ${n}`,
+  },
   notFound: { title: '페이지를 찾을 수 없습니다', sub: '찾으시는 페이지가 삭제되었거나 주소가 변경되었습니다.' },
 };
 
@@ -469,6 +503,23 @@ const en: X = {
     retry: 'Try again', skip: 'End without recording', done: 'Live ended ✓', doneSaved: 'The recording is processing — it appears under "Replays" in a few minutes.',
     noRec: "This device can't record — the live will just end.", recording: 'REC', size: (mb) => `${mb} MB`,
     visible: 'Public', hidden: 'Hidden', show: 'Publish', hide: 'Hide', replayOk: 'Recorded', noReplay: 'No recording',
+  },
+  apply: {
+    title: 'Become a seller', sub: 'Open your store on KBridge and sell with live streams. Applications are reviewed within 1–2 business days.',
+    storeName: 'Store name *', category: 'Category', phone: 'Phone *', social: 'Instagram / Facebook', socialPh: '@mystore or a link',
+    desc: 'What will you sell?', descPh: 'Product types, price range, where you sell today…', send: 'Submit application', sending: 'Sending…',
+    login: 'Log in to apply', pending: 'Your application is under review', pendingSub: "We'll let you know by email and on this page.",
+    approved: 'Application approved 🎉', approvedSub: 'Set up your store and add products.', goStore: 'My store',
+    rejected: 'Application declined', again: 'Apply again', already: 'You are already a seller.', err: 'Could not send',
+    become: 'Become a seller', becomeSub: 'Open your own store and sell live',
+    tab: 'Applications', none: 'No applications', approve: 'Approve', reject: 'Decline', reasonPh: 'Reason (optional)',
+    stPending: 'Pending', stApproved: 'Approved', stRejected: 'Declined', newApp: '📝 New seller application', email: 'Email',
+    confirmApprove: (n) => `Approve "${n}" and make them a seller? Their store is created automatically.`,
+  },
+  mail: {
+    to: 'info@k-bridge.app', opened: 'Your email app opened — tap "Send" to send it.',
+    noApp: "If no email app opened, write to info@k-bridge.app from your own email.", copy: 'Copy address', copied: 'Copied ✓',
+    viaMail: 'Send by email', applySubject: (n) => `Seller application — ${n}`, contactSubject: (n) => `From KBridge site — ${n}`,
   },
   notFound: { title: 'Page not found', sub: "The page you're looking for was removed, renamed or doesn't exist." },
 };

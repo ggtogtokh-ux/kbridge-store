@@ -142,6 +142,16 @@ export default function AccountPage() {
             <ChevronRight size={18} className="text-ivory/60" />
           </Link>
         )}
+        {!isSeller && (
+          <Link href="/seller/apply" className="bg-paper rounded-2xl p-4 flex items-center gap-3 border border-gold/40 active:scale-[0.99] transition-transform">
+            <span className="w-10 h-10 rounded-full bg-gold/25 flex items-center justify-center shrink-0"><Store size={18} /></span>
+            <span className="flex-1">
+              <span className="block text-[15px] font-semibold">{x.apply.become}</span>
+              <span className="block text-[12px] text-stone">{x.apply.becomeSub}</span>
+            </span>
+            <ChevronRight size={18} className="text-mute" />
+          </Link>
+        )}
         {isSeller && (
           <Link href="/seller/store" className="bg-paper rounded-2xl p-4 flex items-center gap-3 active:scale-[0.99] transition-transform">
             <span className="w-10 h-10 rounded-full bg-sand flex items-center justify-center shrink-0"><Store size={18} /></span>

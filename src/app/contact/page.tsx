@@ -1,9 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { supabase } from '@/lib/auth';
-import { MessageSquare, Phone } from 'lucide-react';
+import { MessageSquare, Mail, Phone } from 'lucide-react';
 import { useT } from '@/lib/tx';
+import { openMail } from '@/lib/mailto';
 
 export default function ContactPage() {
   const x = useT();
@@ -14,15 +14,10 @@ export default function ContactPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.name || !form.message) return;
-    setState('sending');
-    if (supabase) {
-      const { error } = await supabase.from('contact_messages').insert({
-        name: form.name,
-        email: form.email || null,
-        message: form.message,
-      });
-      if (error) { setState('error'); return; }
-    }
+    // keep a copy on the site (no email service needed) …
+    fetch('/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) }).catch(() => {});
+    // … and let the visitor send it from their own email app
+    openMail(x.mail.contactSubject(form.name), [[C.name.replace(' *', ''), form.name], [C.email, form.email]], form.message);
     setState('done');
     setForm({ name: '', email: '', message: '' });
   }
@@ -40,7 +35,8 @@ export default function ContactPage() {
           {state === 'done' ? (
             <div className="border border-line py-14 text-center">
               <p className="display text-2xl mb-2">{C.sentTitle}</p>
-              <p className="text-sm text-stone">{C.sentSub}</p>
+              <p className="text-sm text-stone">{x.mail.opened}</p>
+              <p className="text-xs text-mute mt-2">{x.mail.noApp}</p>
               <button onClick={() => setState('idle')} className="btn btn-line mt-6 h-10 px-6 text-xs">{C.again}</button>
             </div>
           ) : (
@@ -87,6 +83,15 @@ export default function ContactPage() {
           <div>
             <h2 className="display text-xl mb-5">{C.direct}</h2>
             <div className="space-y-4">
+              <a href="mailto:info@k-bridge.app" className="flex items-center gap-4 group">
+                <div className="w-11 h-11 bg-sand flex items-center justify-center shrink-0 group-hover:bg-ink transition-colors">
+                  <Mail size={18} className="group-hover:text-ivory transition-colors" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium">{C.email.replace(' *', '')}</p>
+                  <p className="text-xs text-stone">info@k-bridge.app</p>
+                </div>
+              </a>
               <a href="https://wa.me/97699001234" target="_blank" rel="noopener noreferrer"
                 className="flex items-center gap-4 group">
                 <div className="w-11 h-11 bg-sand flex items-center justify-center shrink-0 group-hover:bg-ink transition-colors">

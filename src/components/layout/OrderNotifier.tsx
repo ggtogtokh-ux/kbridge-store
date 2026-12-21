@@ -8,7 +8,7 @@ import { fmtPrice } from '@/lib/catalog';
 import { beep } from '@/components/live/BrowserStreamer';
 import { useT } from '@/lib/tx';
 
-type Toast = { id: string; title: string; body: string };
+type Toast = { id: string; title: string; body: string; href?: string };
 
 /**
  * Sellers/admins: realtime alert for every new order (toast + sound + vibration +
@@ -18,10 +18,12 @@ type Toast = { id: string; title: string; body: string };
  */
 export default function OrderNotifier() {
   const { user } = useAuth();
-  const N = useT().notify;
+  const tx = useT();
+  const N = tx.notify;
+  const aRef = useRef(tx.apply);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nRef = useRef(N);
-  nRef.current = N;
+  useEffect(() => { nRef.current = N; aRef.current = tx.apply; });
   const isSeller = user?.role === 'seller' || user?.role === 'admin';
 
   useEffect(() => {
@@ -55,6 +57,22 @@ export default function OrderNotifier() {
           document.title = `(${(m ? Number(m[1]) : 0) + 1}) ${base}`;
         }
       })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'seller_applications' }, ({ new: a }) => {
+        if (user.role !== 'admin') return;
+        const app = a as { id: string; store_name?: string; phone?: string };
+        const title = aRef.current.newApp;
+        const body = `${app.store_name ?? ''} · ${app.phone ?? ''}`;
+        setToasts((t) => [...t.slice(-2), { id: app.id, title, body, href: '/dashboard?tab=applications' }]);
+        setTimeout(() => setToasts((t) => t.filter((v) => v.id !== app.id)), 9000);
+        beep();
+        window.dispatchEvent(new CustomEvent('kb-new-application'));
+        try {
+          if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
+            const n = new Notification(title, { body, icon: '/icon.svg', tag: `app-${app.id}` });
+            n.onclick = () => { window.focus(); window.location.href = '/dashboard?tab=applications'; };
+          }
+        } catch { /* ignore */ }
+      })
       .subscribe();
     const clearBadge = () => { if (document.visibilityState === 'visible') document.title = document.title.replace(/^\(\d+\) /, ''); };
     document.addEventListener('visibilitychange', clearBadge);
@@ -67,7 +85,7 @@ export default function OrderNotifier() {
       {toasts.map((t) => (
         <div key={t.id} className="fade-up flex items-start gap-3 bg-ink text-ivory rounded-xl p-3.5 shadow-2xl ring-1 ring-gold/40">
           <span className="w-9 h-9 rounded-full bg-gold text-ink flex items-center justify-center shrink-0"><ShoppingBag size={17} /></span>
-          <Link href="/dashboard?tab=orders" className="flex-1 min-w-0" onClick={() => setToasts((a) => a.filter((x) => x.id !== t.id))}>
+          <Link href={t.href ?? '/dashboard?tab=orders'} className="flex-1 min-w-0" onClick={() => setToasts((a) => a.filter((x) => x.id !== t.id))}>
             <p className="text-[14px] font-bold">{t.title}</p>
             <p className="text-[12.5px] text-ivory/75 leading-snug line-clamp-2">{t.body}</p>
           </Link>
