@@ -1,84 +1,68 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
+import { Mail, AtSign, Globe } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
-import { supabase } from '@/lib/auth';
+import { useT } from '@/lib/tx';
 import Logo from '@/components/ui/Logo';
-import { Check } from 'lucide-react';
 
+/**
+ * Compact, clean footer. Shopping / live / cart / profile live in the top & bottom
+ * navigation, so the footer only holds help, company and legal links + contact.
+ */
 export default function Footer() {
   const { d } = useI18n();
   const f = d.footer;
-  const [email, setEmail] = useState('');
-  const [subState, setSubState] = useState<'idle' | 'loading' | 'done'>('idle');
+  const x = useT();
 
-  async function handleSubscribe(e: React.FormEvent) {
-    e.preventDefault();
-    if (!email.trim()) return;
-    setSubState('loading');
-    if (supabase) {
-      await supabase.from('newsletter_subscribers').upsert({ email: email.trim() }, { onConflict: 'email' });
-    }
-    setSubState('done');
-    setEmail('');
-  }
-
-  const cols = [
-    { title: f.shop, links: [[f.newArrivals, '/new'], [f.allProducts, '/shop'], [f.brands, '/brands']] },
-    { title: f.live, links: [[f.liveNow, '/live'], [f.schedule, '/live#schedule'], [f.replay, '/live#replay']] },
-    { title: f.help, links: [[f.orderStatus, '/track'], [f.shippingReturns, '/shipping'], [f.contact, '/contact'], [f.becomeSeller, '/brands#seller']] },
+  const groups: { title: string; links: [string, string][] }[] = [
+    { title: f.help, links: [[f.orderStatus, '/track'], [f.shippingReturns, '/shipping'], [f.contact, '/contact']] },
+    { title: 'KBridge', links: [[f.brands, '/brands'], [x.apply.become, '/seller/apply'], [f.terms, '/terms'], [f.privacy, '/privacy']] },
   ];
 
   return (
-    <footer className="bg-ink text-ivory mt-0">
-      <div className="container-lux pt-24 pb-10">
-        <div className="grid gap-16 lg:grid-cols-[1.4fr_1fr_1fr_1fr] pb-20 border-b border-ivory/10">
-          <div className="max-w-sm">
-            <Logo size={30} className="text-ivory" />
-            <p className="display italic text-2xl text-ivory/60 mt-6 leading-snug">{f.tagline}</p>
-            {subState === 'done' ? (
-              <div className="mt-10 flex items-center gap-2 text-sm text-ivory/70">
-                <Check size={14} className="text-emerald-400" /> {f.subscribeNote}
-              </div>
-            ) : (
-              <form onSubmit={handleSubscribe} className="mt-10 flex border-b border-ivory/30 focus-within:border-ivory transition-colors">
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  placeholder={f.email}
-                  className="flex-1 bg-transparent py-3 text-sm placeholder:text-ivory/35 outline-none"
-                />
-                <button type="submit" disabled={subState === 'loading'} className="text-[11px] tracking-[0.2em] uppercase text-ivory/70 hover:text-ivory disabled:opacity-50">
-                  {subState === 'loading' ? '...' : f.subscribe}
-                </button>
-              </form>
-            )}
-            <p className="text-[11px] text-ivory/35 mt-3">{f.subscribeNote}</p>
-          </div>
-          {cols.map((c) => (
-            <div key={c.title}>
-              <span className="eyebrow text-ivory/40">{c.title}</span>
-              <ul className="mt-6 space-y-4">
-                {c.links.map(([label, href]) => (
-                  <li key={label}>
-                    <Link href={href} className="link-u text-sm text-ivory/70 hover:text-ivory transition-colors">{label}</Link>
-                  </li>
-                ))}
-              </ul>
+    <footer className="bg-paper border-t border-line">
+      <div className="max-w-[1200px] mx-auto px-5 md:px-8 py-10 md:py-14">
+        <div className="grid gap-8 md:grid-cols-[1.3fr_1fr_1fr]">
+          {/* brand + contact */}
+          <div>
+            <Logo size={22} />
+            <p className="text-[13px] text-stone mt-3 leading-relaxed max-w-xs">{f.tagline}</p>
+            <div className="flex items-center gap-2 mt-4">
+              <a href="mailto:info@k-bridge.app" className="h-9 pl-2.5 pr-3 rounded-full bg-sand text-[12.5px] flex items-center gap-1.5 hover:bg-line transition-colors">
+                <Mail size={14} /> info@k-bridge.app
+              </a>
+              <a href="https://instagram.com/kbridge.store" target="_blank" rel="noopener noreferrer" aria-label="Instagram"
+                className="w-9 h-9 rounded-full bg-sand flex items-center justify-center hover:bg-line transition-colors">
+                <AtSign size={15} />
+              </a>
+              <a href="https://facebook.com/kbridge.store" target="_blank" rel="noopener noreferrer" aria-label="Facebook"
+                className="w-9 h-9 rounded-full bg-sand flex items-center justify-center hover:bg-line transition-colors">
+                <Globe size={15} />
+              </a>
             </div>
-          ))}
-        </div>
-        <div className="pt-8 flex flex-col md:flex-row gap-4 justify-between text-[11px] tracking-[0.12em] text-ivory/35">
-          <span>© 2026 KBRIDGE.STORE</span>
-          <div className="flex gap-8">
-            <Link href="/privacy" className="hover:text-ivory/70">{f.privacy}</Link>
-            <Link href="/terms" className="hover:text-ivory/70">{f.terms}</Link>
-            <a href="https://instagram.com/kbridge.store" target="_blank" rel="noopener noreferrer" className="hover:text-ivory/70">Instagram</a>
-            <a href="https://facebook.com/kbridge.store" target="_blank" rel="noopener noreferrer" className="hover:text-ivory/70">Facebook</a>
           </div>
+
+          {/* links: two tidy columns side by side, also on phones */}
+          <div className="grid grid-cols-2 gap-6 md:contents">
+            {groups.map((g) => (
+              <div key={g.title}>
+                <p className="text-[11px] font-semibold tracking-[0.15em] uppercase text-stone mb-3">{g.title}</p>
+                <ul className="space-y-2.5">
+                  {g.links.map(([label, href]) => (
+                    <li key={href}>
+                      <Link href={href} className="text-[13.5px] text-ink/80 hover:text-ink transition-colors">{label}</Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-8 pt-5 border-t border-line flex flex-col sm:flex-row gap-1 sm:justify-between text-[11.5px] text-mute">
+          <span>© {new Date().getFullYear()} KBridge.Store</span>
+          <span>Mongolia · Korea</span>
         </div>
       </div>
     </footer>
