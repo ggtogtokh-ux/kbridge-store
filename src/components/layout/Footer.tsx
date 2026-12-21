@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { Mail, AtSign, Globe } from 'lucide-react';
+import { Mail } from 'lucide-react';
+import { InstagramIcon, FacebookIcon, FACEBOOK_URL, INSTAGRAM_URL } from '@/components/ui/SocialIcons';
 import { useI18n } from '@/lib/i18n';
 import { useT } from '@/lib/tx';
 import Logo from '@/components/ui/Logo';
@@ -28,17 +29,17 @@ export default function Footer() {
           <div>
             <Logo size={22} />
             <p className="text-[13px] text-stone mt-3 leading-relaxed max-w-xs">{f.tagline}</p>
-            <div className="flex items-center gap-2 mt-4">
+            <div className="flex flex-wrap items-center gap-2 mt-4">
               <a href="mailto:info@k-bridge.app" className="h-9 pl-2.5 pr-3 rounded-full bg-sand text-[12.5px] flex items-center gap-1.5 hover:bg-line transition-colors">
                 <Mail size={14} /> info@k-bridge.app
               </a>
-              <a href="https://instagram.com/kbridge.store" target="_blank" rel="noopener noreferrer" aria-label="Instagram"
-                className="w-9 h-9 rounded-full bg-sand flex items-center justify-center hover:bg-line transition-colors">
-                <AtSign size={15} />
+              <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram"
+                className="w-9 h-9 rounded-full bg-sand flex items-center justify-center text-[#E1306C] hover:bg-line transition-colors">
+                <InstagramIcon size={17} />
               </a>
-              <a href="https://facebook.com/kbridge.store" target="_blank" rel="noopener noreferrer" aria-label="Facebook"
-                className="w-9 h-9 rounded-full bg-sand flex items-center justify-center hover:bg-line transition-colors">
-                <Globe size={15} />
+              <a href={FACEBOOK_URL} target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook"
+                className="w-9 h-9 rounded-full bg-sand flex items-center justify-center text-[#1877F2] hover:bg-line transition-colors">
+                <FacebookIcon size={18} />
               </a>
             </div>
           </div>

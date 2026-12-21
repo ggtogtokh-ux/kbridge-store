@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { MessageSquare, Mail, Phone } from 'lucide-react';
 import { useT } from '@/lib/tx';
 import { openMail } from '@/lib/mailto';
+import { InstagramIcon, FacebookIcon, FACEBOOK_URL, INSTAGRAM_URL } from '@/components/ui/SocialIcons';
 
 export default function ContactPage() {
   const x = useT();
@@ -112,16 +113,22 @@ export default function ContactPage() {
                   <p className="text-xs text-stone">+976 9900-1234</p>
                 </div>
               </a>
-              <a href="https://instagram.com/kbridge.store" target="_blank" rel="noopener noreferrer"
-                className="flex items-center gap-4 group">
-                <div className="w-11 h-11 bg-sand flex items-center justify-center shrink-0 group-hover:bg-ink transition-colors">
-                  <svg className="group-hover:text-ivory transition-colors" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                    <rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/>
-                  </svg>
+              <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 group">
+                <div className="w-11 h-11 bg-sand flex items-center justify-center shrink-0 text-[#E1306C] group-hover:bg-ink transition-colors">
+                  <InstagramIcon size={18} />
                 </div>
                 <div>
                   <p className="text-sm font-medium">Instagram</p>
                   <p className="text-xs text-stone">@kbridge.store</p>
+                </div>
+              </a>
+              <a href={FACEBOOK_URL} target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 group">
+                <div className="w-11 h-11 bg-sand flex items-center justify-center shrink-0 text-[#1877F2] group-hover:bg-ink transition-colors">
+                  <FacebookIcon size={20} />
+                </div>
+                <div>
+                  <p className="text-sm font-medium">Facebook</p>
+                  <p className="text-xs text-stone">KBridge</p>
                 </div>
               </a>
             </div>
