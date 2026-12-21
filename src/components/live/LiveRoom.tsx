@@ -18,6 +18,7 @@ import { useCoupons, redeemCoupon } from '@/lib/coupons';
 import CouponPicker from '@/components/ui/CouponPicker';
 import SignupPromo from '@/components/ui/SignupPromo';
 import QPayPay from '@/components/ui/QPayPay';
+import { useMyProfile, rememberCheckout } from '@/lib/profile';
 
 type Msg = { id: number; user: string; text: string; kind?: 'order' | 'host' };
 
@@ -67,6 +68,11 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
   const [sheetProduct, setSheetProduct] = useState<Product | null>(null);
   const [orderProduct, setOrderProduct] = useState<Product | null>(null);
   const [orderForm, setOrderForm] = useState({ name: user?.name ?? '', phone: '', address: '' });
+  const { profile: myProfile } = useMyProfile();
+  useEffect(() => {
+    if (!myProfile) return;
+    setOrderForm((f) => ({ name: f.name || myProfile.name, phone: f.phone || myProfile.phone, address: f.address || myProfile.address })); // eslint-disable-line react-hooks/set-state-in-effect
+  }, [myProfile]);
   const [ordering, setOrdering] = useState(false);
   const [orderDone, setOrderDone] = useState(false);
   const [payOrderId, setPayOrderId] = useState<string | null>(null);
@@ -486,6 +492,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                       setCouponId(null);
                       reloadCoupons();
                     }
+                    if (user) rememberCheckout(user.id, myProfile, orderForm);
                     setPayOrderId(result.id); // → QPay
                     if (isLive) {
                       setMsgs(m => [...m, { id: idRef.current++, user: '__me__', text: orderProduct.name, kind: 'order' }]);

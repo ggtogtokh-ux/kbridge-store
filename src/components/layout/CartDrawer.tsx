@@ -12,6 +12,7 @@ import { createOrder } from '@/lib/db';
 import { useCoupons, redeemCoupon } from '@/lib/coupons';
 import CouponPicker from '@/components/ui/CouponPicker';
 import QPayPay from '@/components/ui/QPayPay';
+import { useMyProfile, rememberCheckout } from '@/lib/profile';
 
 export default function CartDrawer() {
   const { open, setOpen, lines, total, setQty, remove, clear } = useCart();
@@ -22,6 +23,13 @@ export default function CartDrawer() {
 
   const [step, setStep] = useState<'cart' | 'form' | 'qpay' | 'done'>('cart');
   const [form, setForm] = useState({ name: user?.name ?? '', phone: '', address: '' });
+  const { profile } = useMyProfile();
+  const [remember, setRemember] = useState(true);
+  // prefill from the saved profile (never overwrite what the buyer already typed)
+  useEffect(() => {
+    if (!profile) return;
+    setForm((f) => ({ name: f.name || profile.name, phone: f.phone || profile.phone, address: f.address || profile.address })); // eslint-disable-line react-hooks/set-state-in-effect
+  }, [profile]);
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState('');
   const { coupons, reload: reloadCoupons } = useCoupons();
@@ -82,6 +90,7 @@ export default function CartDrawer() {
     if (coupon) { setCouponId(null); reloadCoupons(); }
 
     // Pay with QPay — the invoice amount is computed on the server from these orders
+    if (remember && user) rememberCheckout(user.id, profile, form);
     setOrderIds(createdIds);
     setSubmitting(false);
     setStep('qpay');
@@ -162,6 +171,10 @@ export default function CartDrawer() {
                 <label className="text-[10px] tracking-[0.2em] uppercase block mb-1.5">{c.formAddress}</label>
                 <input value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} placeholder={c.addressPlaceholder} className={inputCls} />
               </div>
+              <label className="flex items-center gap-2 text-[12.5px] text-stone cursor-pointer">
+                <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} className="w-4 h-4" />
+                {x.me.remember}
+              </label>
             </div>
             <CouponPicker coupons={coupons} total={total} value={couponId} onChange={setCouponId} />
             {err && <p className="text-xs text-live">{err}</p>}
@@ -218,9 +231,17 @@ export default function CartDrawer() {
               </div>
             )}
             <p className="text-xs text-stone">{c.shippingNote}</p>
-            {step === 'cart' && (
+            {step === 'cart' && (user ? (
               <button onClick={() => setStep('form')} className="btn btn-ink w-full">{c.checkout}</button>
-            )}
+            ) : (
+              <Link
+                href={`/login?from=${encodeURIComponent(typeof window !== 'undefined' ? window.location.pathname : '/')}`}
+                onClick={() => setOpen(false)}
+                className="btn btn-ink w-full"
+              >
+                {x.pay.login}
+              </Link>
+            ))}
             {step === 'form' && (
               <button
                 onClick={handleOrder}

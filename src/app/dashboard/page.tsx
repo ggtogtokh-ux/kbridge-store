@@ -149,7 +149,8 @@ export default function DashboardPage() {
 
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-  const paidOrders = myOrders.filter(o => o.status !== 'cancelled');
+  // revenue = orders actually paid via QPay (older orders before payments existed count if not cancelled)
+  const paidOrders = myOrders.filter(o => o.status !== 'cancelled' && (o.payment_status === 'paid' || o.payment_status == null));
   const monthOrders = paidOrders.filter(o => o.created_at >= monthStart);
   const monthRevenue = monthOrders.reduce((s, o) => s + (o.total ?? o.unit_price), 0);
   const totalRevenue = paidOrders.reduce((s, o) => s + (o.total ?? o.unit_price), 0);

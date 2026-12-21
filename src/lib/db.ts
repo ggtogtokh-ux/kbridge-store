@@ -101,11 +101,14 @@ export async function fetchAllProducts(limit = 200): Promise<(DbProduct & { stor
   if (!supabase) return [];
   const { data } = await supabase
     .from('products')
-    .select('*, stores(name)')
+    .select('*, stores(name, is_active)')
     .order('created_at', { ascending: false })
     .limit(limit);
   if (!data) return [];
-  return (data as (DbProduct & { stores?: { name: string } })[]).map(p => ({
+  // hide products of stores the seller switched to "closed"
+  return (data as (DbProduct & { stores?: { name: string; is_active?: boolean | null } })[])
+    .filter(p => p.stores?.is_active !== false)
+    .map(p => ({
     ...p,
     store_name: p.stores?.name,
   }));

@@ -140,6 +140,12 @@ const mn = {
     login: 'Төлбөр төлөхийн тулд нэвтэрнэ үү', expired: 'Хугацаа дууслаа. "Төлбөр шалгах" эсвэл дахин оролдоно уу.',
     unpaid: 'Төлөгдөөгүй', paidBadge: 'Төлсөн', payNow: 'Төлөх',
   },
+  me: {
+    info: 'Миний мэдээлэл', edit: 'Засах', save: 'Хадгалах', saving: 'Хадгалж байна…', saved: 'Хадгалагдлаа ✓', cancel: 'Болих',
+    name: 'Нэр', phone: 'Утасны дугаар', address: 'Хүргэлтийн хаяг', addressPh: 'Дүүрэг, хороо, байр, орц, тоот',
+    empty: 'Оруулаагүй', hint: 'Захиалга хийхэд энэ мэдээлэл автоматаар бөглөгдөнө.', remember: 'Энэ мэдээллийг дараагийн захиалгад хадгалах',
+    fromProfile: 'Хадгалсан мэдээллээс бөглөсөн', reorder: 'Дахин авах',
+  },
   notFound: { title: 'Хуудас олдсонгүй', sub: 'Та хайж буй хуудас устгагдсан, нэр нь өөрчлөгдсөн эсвэл байхгүй байна.' },
 };
 
@@ -279,6 +285,12 @@ const ko: X = {
     login: '결제하려면 로그인하세요', expired: '시간이 초과되었습니다. "결제 확인" 또는 다시 시도하세요.',
     unpaid: '미결제', paidBadge: '결제 완료', payNow: '결제하기',
   },
+  me: {
+    info: '내 정보', edit: '수정', save: '저장', saving: '저장 중…', saved: '저장되었습니다 ✓', cancel: '취소',
+    name: '이름', phone: '전화번호', address: '배송지 주소', addressPh: '구, 동, 건물, 호수',
+    empty: '미입력', hint: '주문 시 이 정보가 자동으로 입력됩니다.', remember: '다음 주문을 위해 이 정보 저장',
+    fromProfile: '저장된 정보로 입력됨', reorder: '재구매',
+  },
   notFound: { title: '페이지를 찾을 수 없습니다', sub: '찾으시는 페이지가 삭제되었거나 주소가 변경되었습니다.' },
 };
 
@@ -415,6 +427,12 @@ const en: X = {
     fail: 'Could not create the QPay invoice', later: 'Pay later', laterSub: 'Your order is saved. Pay anytime from Profile → Orders.',
     login: 'Please log in to pay', expired: 'Timed out. Tap "Check payment" or try again.',
     unpaid: 'Unpaid', paidBadge: 'Paid', payNow: 'Pay',
+  },
+  me: {
+    info: 'My details', edit: 'Edit', save: 'Save', saving: 'Saving…', saved: 'Saved ✓', cancel: 'Cancel',
+    name: 'Name', phone: 'Phone number', address: 'Delivery address', addressPh: 'District, khoroo, building, entrance, apt.',
+    empty: 'Not set', hint: 'Used to fill in your orders automatically.', remember: 'Save these details for next time',
+    fromProfile: 'Filled from your saved details', reorder: 'Buy again',
   },
   notFound: { title: 'Page not found', sub: "The page you're looking for was removed, renamed or doesn't exist." },
 };

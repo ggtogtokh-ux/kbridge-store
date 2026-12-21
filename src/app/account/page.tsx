@@ -17,6 +17,7 @@ import { useI18n, LANGS } from '@/lib/i18n';
 import ProductCard from '@/components/ui/ProductCard';
 import { useCoupons, isUsable } from '@/lib/coupons';
 import QPayPay from '@/components/ui/QPayPay';
+import MyDetails from '@/components/account/MyDetails';
 import { useT } from '@/lib/tx';
 
 const STATUS_TONE: Record<string, string> = {
@@ -49,9 +50,18 @@ export default function AccountPage() {
     if (!loading && !user) router.replace('/login?from=/account');
   }, [user, loading, router]);
 
+  const [orderImgs, setOrderImgs] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!user) return;
-    fetchUserOrders(user.id).then((data) => { setOrders(data); setOrdersLoading(false); });
+    fetchUserOrders(user.id).then(async (data) => {
+      setOrders(data);
+      setOrdersLoading(false);
+      const ids = [...new Set(data.map((o) => o.product_id).filter(Boolean))] as string[];
+      if (ids.length) {
+        const prods = await fetchProductsByIds(ids);
+        setOrderImgs(Object.fromEntries(prods.map((p) => [p.id, p.img_url ?? ''])));
+      }
+    });
   }, [user]);
 
   useEffect(() => {
@@ -118,6 +128,8 @@ export default function AccountPage() {
             <p className="text-[13px] text-stone truncate">{user.email}</p>
           </div>
         </section>
+
+        <MyDetails />
 
         {/* seller shortcut */}
         {isSeller && (
@@ -248,9 +260,15 @@ export default function AccountPage() {
                   const st = { label: (x.status as Record<string, string>)[o.status] ?? o.status, tone: STATUS_TONE[o.status] ?? 'text-stone bg-sand' };
                   return (
                     <li key={o.id} className="flex items-center gap-3 p-4">
-                      <div className="w-14 h-14 rounded-lg bg-sand shrink-0 flex items-center justify-center">
-                        {o.status === 'cancelled' ? <XCircle size={20} className="text-mute" strokeWidth={1.25} /> : <Package size={20} className="text-mute" strokeWidth={1.25} />}
-                      </div>
+                      {o.product_id && orderImgs[o.product_id] ? (
+                        <Link href={`/shop/${o.product_id}`} className="w-14 h-14 rounded-lg bg-sand shrink-0 overflow-hidden">
+                          <img src={orderImgs[o.product_id]} alt="" className={`w-full h-full object-cover ${o.status === 'cancelled' ? 'opacity-40' : ''}`} />
+                        </Link>
+                      ) : (
+                        <div className="w-14 h-14 rounded-lg bg-sand shrink-0 flex items-center justify-center">
+                          {o.status === 'cancelled' ? <XCircle size={20} className="text-mute" strokeWidth={1.25} /> : <Package size={20} className="text-mute" strokeWidth={1.25} />}
+                        </div>
+                      )}
                       <div className="flex-1 min-w-0">
                         <p className="text-[14px] font-medium truncate">{o.product_name ?? x.common.product}</p>
                         <p className="text-[12px] text-stone mt-0.5">{x.common.pcs(o.quantity)} · {new Date(o.created_at).toLocaleDateString(lang === 'ko' ? 'ko-KR' : lang === 'en' ? 'en-US' : 'mn-MN')}</p>

@@ -33,10 +33,10 @@ const Ctx = createContext<AuthCtx>({
   signOut: async () => {},
 });
 
-async function fetchRole(id: string): Promise<'buyer' | 'seller' | 'admin'> {
-  if (!supabase) return 'buyer';
-  const { data } = await supabase.from('profiles').select('role').eq('id', id).single();
-  return (data?.role as 'buyer' | 'seller' | 'admin') ?? 'buyer';
+async function fetchProfile(id: string): Promise<{ role: 'buyer' | 'seller' | 'admin'; name: string | null }> {
+  if (!supabase) return { role: 'buyer', name: null };
+  const { data } = await supabase.from('profiles').select('role, name').eq('id', id).maybeSingle();
+  return { role: (data?.role as 'buyer' | 'seller' | 'admin') ?? 'buyer', name: (data?.name as string) || null };
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -48,11 +48,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   } | null): Promise<AuthUser | null> => {
     if (!session?.user) return null;
     const u = session.user;
-    const role = await fetchRole(u.id);
+    const { role, name } = await fetchProfile(u.id);
     return {
       id: u.id,
       email: u.email ?? '',
-      name: u.user_metadata?.full_name ?? u.email?.split('@')[0] ?? 'Хэрэглэгч',
+      // the name the user set in their profile wins over the Google name
+      name: name ?? u.user_metadata?.full_name ?? u.email?.split('@')[0] ?? 'Хэрэглэгч',
       avatar: u.user_metadata?.avatar_url,
       role,
     };
