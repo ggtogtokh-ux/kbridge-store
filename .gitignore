@@ -42,3 +42,6 @@ next-env.d.ts
 /_backup/
 
 .vercel
+
+# Vercel env values (secret)
+VERCEL_ENV.txt
