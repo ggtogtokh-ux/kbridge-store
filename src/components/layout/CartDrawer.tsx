@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useT } from '@/lib/tx';
 import Link from 'next/link';
 import { X, Minus, Plus, Check, ChevronLeft } from 'lucide-react';
@@ -11,15 +11,7 @@ import { useAuth } from '@/lib/auth';
 import { createOrder } from '@/lib/db';
 import { useCoupons, redeemCoupon } from '@/lib/coupons';
 import CouponPicker from '@/components/ui/CouponPicker';
-
-type QPayData = {
-  invoice_id: string;
-  qr_image: string;
-  qr_text: string;
-  urls: { name: string; logo: string; link: string }[];
-  senderNo: string;
-  orderId: string;
-};
+import QPayPay from '@/components/ui/QPayPay';
 
 export default function CartDrawer() {
   const { open, setOpen, lines, total, setQty, remove, clear } = useCart();
@@ -37,18 +29,12 @@ export default function CartDrawer() {
   const coupon = coupons.find((cp) => cp.id === couponId) ?? null;
   const discount = coupon ? Math.min(coupon.amount, total) : 0;
   const payTotal = Math.max(0, total - discount);
-  const [qpay, setQpay] = useState<QPayData | null>(null);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [orderIds, setOrderIds] = useState<string[]>([]);
+  const [paidLater, setPaidLater] = useState(false);
 
   useEffect(() => {
-    if (!open) { setStep('cart'); setErr(''); setQpay(null); stopPoll(); }
+    if (!open) { setStep('cart'); setErr(''); setOrderIds([]); setPaidLater(false); } // eslint-disable-line react-hooks/set-state-in-effect
   }, [open]);
-
-  useEffect(() => {
-    if (step !== 'qpay') stopPoll();
-  }, [step]);
-
-  useEffect(() => () => stopPoll(), []);
 
   useEffect(() => {
     if (!open) return;
@@ -61,35 +47,13 @@ export default function CartDrawer() {
     };
   }, [open, setOpen]);
 
-  function stopPoll() {
-    if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
-  }
-
-  function startPoll(data: QPayData) {
-    stopPoll();
-    pollRef.current = setInterval(async () => {
-      try {
-        const res = await fetch('/api/checkout/qpay/check', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ invoiceId: data.invoice_id, senderNo: data.senderNo, orderId: data.orderId }),
-        });
-        const json = await res.json();
-        if (json.paid) {
-          stopPoll();
-          clear?.();
-          setStep('done');
-        }
-      } catch {}
-    }, 3000);
-  }
-
   async function handleOrder() {
     if (!form.name || !form.phone) return;
+    if (!user) { setErr(x.pay.login); return; } // QPay invoices are tied to the buyer's account
     setSubmitting(true); setErr('');
     const isUuid = (s: string) => /^[0-9a-f-]{36}$/.test(s);
     let couponLeft = discount;
-    let firstOrderId: string | null = null;
+    const createdIds: string[] = [];
 
     for (const line of lines) {
       const lineTotal = line.price * line.qty;
@@ -112,39 +76,15 @@ export default function CartDrawer() {
         address: form.address || null,
       });
       if (!result) { setErr(c.orderError); setSubmitting(false); return; }
-      if (!firstOrderId) firstOrderId = result.id;
+      createdIds.push(result.id);
       if (lineDiscount > 0 && coupon) await redeemCoupon(coupon.id, result.id);
     }
     if (coupon) { setCouponId(null); reloadCoupons(); }
 
-    // QPay invoice үүсгэх
-    if (firstOrderId) {
-      try {
-        const res = await fetch('/api/checkout/qpay', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            amount: payTotal,
-            description: lines.map(l => l.name).join(', ').slice(0, 100),
-            orderId: firstOrderId,
-          }),
-        });
-        const inv = await res.json();
-        if (res.ok && inv.invoice_id) {
-          const data: QPayData = { ...inv, orderId: firstOrderId };
-          setQpay(data);
-          setStep('qpay');
-          startPoll(data);
-          setSubmitting(false);
-          return;
-        }
-      } catch {}
-    }
-
-    // QPay байхгүй бол шууд done
+    // Pay with QPay — the invoice amount is computed on the server from these orders
+    setOrderIds(createdIds);
     setSubmitting(false);
-    setStep('done');
-    clear?.();
+    setStep('qpay');
   }
 
   if (!open) return null;
@@ -158,12 +98,12 @@ export default function CartDrawer() {
         <div className="flex items-center justify-between px-8 h-[var(--nav-h)] border-b border-line">
           <div className="flex items-center gap-3">
             {(step === 'form' || step === 'qpay') && (
-              <button onClick={() => { stopPoll(); setStep(step === 'qpay' ? 'form' : 'cart'); }} className="text-stone hover:text-ink">
+              <button onClick={() => setStep('cart')} className="text-stone hover:text-ink">
                 <ChevronLeft size={18} />
               </button>
             )}
             <span className="eyebrow text-ink">
-              {step === 'done' ? c.orderConfirmed : step === 'form' ? c.formTitle : step === 'qpay' ? 'QPay төлбөр' : c.title}
+              {step === 'done' ? c.orderConfirmed : step === 'form' ? c.formTitle : step === 'qpay' ? x.pay.title : c.title}
             </span>
           </div>
           <button onClick={() => setOpen(false)} aria-label={c.close} className="p-2 -mr-2">
@@ -178,44 +118,19 @@ export default function CartDrawer() {
               <Check size={32} className="text-emerald-500" />
             </div>
             <p className="display text-2xl">{c.orderSent}</p>
-            <p className="text-sm text-stone">{c.orderSentSub}</p>
+            <p className="text-sm text-stone">{paidLater ? x.pay.laterSub : c.orderSentSub}</p>
             <button onClick={() => setOpen(false)} className="btn btn-ink mt-4 px-8">{c.close}</button>
           </div>
         )}
 
-        {/* QPAY QR */}
-        {step === 'qpay' && qpay && (
-          <div className="flex-1 overflow-y-auto px-8 py-6 flex flex-col items-center gap-5">
-            <p className="text-sm text-stone text-center">Доорх QR кодыг банкны аппаар скан хийж төлнэ үү</p>
-            <div className="border border-line p-4 bg-white">
-              <img
-                src={`data:image/png;base64,${qpay.qr_image}`}
-                alt="QPay QR"
-                className="w-52 h-52 object-contain"
-              />
-            </div>
-            <p className="text-xl font-medium tabular-nums">{fmtPrice(payTotal)}</p>
-            <div className="flex items-center gap-2 text-xs text-stone">
-              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-              Төлбөр хүлээж байна...
-            </div>
-            {qpay.urls?.length > 0 && (
-              <div className="w-full space-y-2">
-                <p className="text-[10px] tracking-[0.2em] uppercase text-stone text-center">Банкны апп нээх</p>
-                <div className="grid grid-cols-3 gap-2">
-                  {qpay.urls.slice(0, 6).map((u) => (
-                    <a
-                      key={u.name}
-                      href={u.link}
-                      className="flex flex-col items-center gap-1.5 border border-line p-2 hover:border-ink transition-colors"
-                    >
-                      <img src={u.logo} alt={u.name} className="w-8 h-8 object-contain" />
-                      <span className="text-[9px] text-stone text-center leading-tight">{u.name}</span>
-                    </a>
-                  ))}
-                </div>
-              </div>
-            )}
+        {/* QPAY */}
+        {step === 'qpay' && orderIds.length > 0 && (
+          <div className="flex-1 overflow-y-auto px-6 py-6">
+            <QPayPay
+              orderIds={orderIds}
+              onPaid={() => { clear?.(); setTimeout(() => setStep('done'), 1200); }}
+              onLater={() => { clear?.(); setPaidLater(true); setStep('done'); }}
+            />
           </div>
         )}
 

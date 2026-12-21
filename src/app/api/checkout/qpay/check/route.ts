@@ -1,34 +1,23 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { createServerClient } from '@supabase/ssr';
-import { cookies } from 'next/headers';
-import { checkQPayPayment } from '@/lib/qpay';
+import { NextResponse } from 'next/server';
+import { adminDb, currentUser, verifyAndSettle, type Invoice } from '@/lib/qpayServer';
 
-export async function POST(req: NextRequest) {
+export const dynamic = 'force-dynamic';
+
+/** POST { senderNo } — buyer polls this; payment is verified with QPay on the server. */
+export async function POST(req: Request) {
   try {
-    const cookieStore = await cookies();
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
-    );
+    const user = await currentUser(req);
+    if (!user) return NextResponse.json({ error: 'login' }, { status: 401 });
+    const { senderNo } = await req.json().catch(() => ({}));
+    if (!senderNo) return NextResponse.json({ error: 'senderNo' }, { status: 400 });
 
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: 'Нэвтэрч орно уу' }, { status: 401 });
+    const db = adminDb();
+    const { data: inv } = await db.from('qpay_invoices').select('*').eq('sender_no', senderNo).maybeSingle();
+    if (!inv || inv.user_id !== user.id) return NextResponse.json({ error: 'not found' }, { status: 404 });
 
-    const { invoiceId, senderNo, orderId } = await req.json();
-    if (!invoiceId) return NextResponse.json({ error: 'invoiceId шаардлагатай' }, { status: 400 });
-
-    const result = await checkQPayPayment(invoiceId);
-
-    if (result.count > 0) {
-      // Захиалгыг paid болгох
-      await supabase.from('orders').update({ status: 'paid', paid_at: new Date().toISOString() }).eq('id', orderId);
-      await supabase.from('qpay_invoices').update({ status: 'paid' }).eq('sender_no', senderNo);
-    }
-
-    return NextResponse.json({ paid: result.count > 0 });
+    const paid = await verifyAndSettle(db, inv as Invoice);
+    return NextResponse.json({ paid });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : 'Тодорхойгүй алдаа';
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: e instanceof Error ? e.message : 'error' }, { status: 500 });
   }
 }

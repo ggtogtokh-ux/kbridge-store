@@ -132,6 +132,14 @@ const mn = {
     noStoreTitle: 'Эхлээд дэлгүүрээ үүсгэнэ үү', noStoreSub: 'Бараа нэмэх, лайв хийхийн тулд дэлгүүрийн профайлаа тохируулна.', createStore: 'Дэлгүүр үүсгэх',
     myStore: 'Миний дэлгүүр', soldN: (n: number) => `${n} зарагдсан`, products: (n: number) => `${n} бараа`, lives: (n: number) => `${n} лайв`,
   },
+  pay: {
+    title: 'QPay төлбөр', scan: 'QR кодыг банкны аппаар уншуулж төлнө үү', openBank: 'Банкны апп нээх', waiting: 'Төлбөр хүлээж байна…',
+    check: 'Төлбөр шалгах', checking: 'Шалгаж байна…', notYet: 'Төлбөр хараахан орж ирээгүй байна', paid: 'Төлбөр амжилттай ✓',
+    paidSub: 'Захиалга баталгаажлаа. Удахгүй холбогдоно.', creating: 'Нэхэмжлэх үүсгэж байна…', retry: 'Дахин оролдох',
+    fail: 'QPay нэхэмжлэх үүсгэж чадсангүй', later: 'Дараа төлөх', laterSub: 'Захиалга хадгалагдсан. Профайл → Захиалгууд хэсгээс төлж болно.',
+    login: 'Төлбөр төлөхийн тулд нэвтэрнэ үү', expired: 'Хугацаа дууслаа. "Төлбөр шалгах" эсвэл дахин оролдоно уу.',
+    unpaid: 'Төлөгдөөгүй', paidBadge: 'Төлсөн', payNow: 'Төлөх',
+  },
   notFound: { title: 'Хуудас олдсонгүй', sub: 'Та хайж буй хуудас устгагдсан, нэр нь өөрчлөгдсөн эсвэл байхгүй байна.' },
 };
 
@@ -263,6 +271,14 @@ const ko: X = {
     noStoreTitle: '먼저 스토어를 만드세요', noStoreSub: '상품 등록과 라이브를 하려면 스토어 프로필을 설정하세요.', createStore: '스토어 만들기',
     myStore: '내 스토어', soldN: (n) => `${n}개 판매`, products: (n) => `상품 ${n}개`, lives: (n) => `라이브 ${n}개`,
   },
+  pay: {
+    title: 'QPay 결제', scan: '은행 앱으로 QR 코드를 스캔해 결제하세요', openBank: '은행 앱 열기', waiting: '결제 대기 중…',
+    check: '결제 확인', checking: '확인 중…', notYet: '아직 결제가 확인되지 않았습니다', paid: '결제 완료 ✓',
+    paidSub: '주문이 확정되었습니다. 곧 연락드리겠습니다.', creating: '청구서 생성 중…', retry: '다시 시도',
+    fail: 'QPay 청구서를 만들 수 없습니다', later: '나중에 결제', laterSub: '주문이 저장되었습니다. 내 정보 → 주문내역에서 결제할 수 있습니다.',
+    login: '결제하려면 로그인하세요', expired: '시간이 초과되었습니다. "결제 확인" 또는 다시 시도하세요.',
+    unpaid: '미결제', paidBadge: '결제 완료', payNow: '결제하기',
+  },
   notFound: { title: '페이지를 찾을 수 없습니다', sub: '찾으시는 페이지가 삭제되었거나 주소가 변경되었습니다.' },
 };
 
@@ -391,6 +407,14 @@ const en: X = {
     totalRevenue: 'Total revenue', allTime: 'all time', sold: 'Units sold', pcs: (n) => `${n} pcs`, followers: 'Followers',
     noStoreTitle: 'Create your store first', noStoreSub: 'Set up your store profile to add products and go live.', createStore: 'Create store',
     myStore: 'My store', soldN: (n) => `${n} sold`, products: (n) => `${n} products`, lives: (n) => `${n} lives`,
+  },
+  pay: {
+    title: 'QPay payment', scan: 'Scan the QR code with your bank app to pay', openBank: 'Open bank app', waiting: 'Waiting for payment…',
+    check: 'Check payment', checking: 'Checking…', notYet: 'Payment not received yet', paid: 'Payment successful ✓',
+    paidSub: 'Your order is confirmed. We will contact you soon.', creating: 'Creating invoice…', retry: 'Try again',
+    fail: 'Could not create the QPay invoice', later: 'Pay later', laterSub: 'Your order is saved. Pay anytime from Profile → Orders.',
+    login: 'Please log in to pay', expired: 'Timed out. Tap "Check payment" or try again.',
+    unpaid: 'Unpaid', paidBadge: 'Paid', payNow: 'Pay',
   },
   notFound: { title: 'Page not found', sub: "The page you're looking for was removed, renamed or doesn't exist." },
 };

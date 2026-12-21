@@ -56,6 +56,8 @@ export type DbOrder = {
   address: string | null;
   discount?: number | null;
   coupon_id?: string | null;
+  payment_status?: 'unpaid' | 'paid' | null;
+  paid_at?: string | null;
   created_at: string;
 };
 

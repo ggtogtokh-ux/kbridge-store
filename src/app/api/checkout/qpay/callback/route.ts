@@ -1,34 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { adminDb, verifyAndSettle, type Invoice } from '@/lib/qpayServer';
 
-// QPay webhook — server-side only, service role key ашиглана
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest) {
+/**
+ * QPay calls this after a payment. Anyone could call this URL, so we NEVER trust it:
+ * the payment is always re-checked with QPay before an order is marked paid.
+ */
+async function handle(req: NextRequest) {
   try {
     const senderNo = req.nextUrl.searchParams.get('senderNo');
     if (!senderNo) return NextResponse.json({ ok: false }, { status: 400 });
-
-    const { data: inv } = await supabaseAdmin
-      .from('qpay_invoices')
-      .select('order_id, status')
-      .eq('sender_no', senderNo)
-      .single();
-
-    if (!inv || inv.status === 'paid') return NextResponse.json({ ok: true });
-
-    await supabaseAdmin.from('orders').update({ status: 'paid', paid_at: new Date().toISOString() }).eq('id', inv.order_id);
-    await supabaseAdmin.from('qpay_invoices').update({ status: 'paid' }).eq('sender_no', senderNo);
-
-    return NextResponse.json({ ok: true });
-  } catch {
+    const db = adminDb();
+    const { data: inv } = await db.from('qpay_invoices').select('*').eq('sender_no', senderNo).maybeSingle();
+    if (!inv) return NextResponse.json({ ok: false }, { status: 404 });
+    const paid = await verifyAndSettle(db, inv as Invoice);
+    return NextResponse.json({ ok: true, paid });
+  } catch (e) {
+    console.error('[qpay callback]', e);
     return NextResponse.json({ ok: false }, { status: 500 });
   }
 }
 
-export async function GET() {
-  return NextResponse.json({ ok: true });
-}
+export const GET = handle;
+export const POST = handle;
