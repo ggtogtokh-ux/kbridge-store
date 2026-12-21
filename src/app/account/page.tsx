@@ -19,6 +19,9 @@ import { useCoupons, isUsable } from '@/lib/coupons';
 import QPayPay from '@/components/ui/QPayPay';
 import MyDetails from '@/components/account/MyDetails';
 import { useT } from '@/lib/tx';
+import { InstallCard, PushCard } from '@/components/pwa/AppCards';
+import TrackingLine from '@/components/ui/TrackingLine';
+import ReviewButton from '@/components/product/ReviewButton';
 
 const STATUS_TONE: Record<string, string> = {
   pending: 'text-amber-600 bg-amber-50',
@@ -163,6 +166,9 @@ export default function AccountPage() {
           </Link>
         )}
 
+        <PushCard seller={isSeller} />
+        <InstallCard />
+
         {/* order status summary */}
         <section className="bg-paper rounded-2xl p-4">
           <div className="flex items-center justify-between mb-3">
@@ -282,7 +288,13 @@ export default function AccountPage() {
                       <div className="flex-1 min-w-0">
                         <p className="text-[14px] font-medium truncate">{o.product_name ?? x.common.product}</p>
                         <p className="text-[12px] text-stone mt-0.5">{x.common.pcs(o.quantity)} · {new Date(o.created_at).toLocaleDateString(lang === 'ko' ? 'ko-KR' : lang === 'en' ? 'en-US' : 'mn-MN')}</p>
-                        <span className={`inline-block mt-1 text-[11px] font-medium px-1.5 py-0.5 rounded ${st.tone}`}>{st.label}</span>
+                        <span className="flex flex-wrap items-center gap-1.5 mt-1">
+                          <span className={`inline-block text-[11px] font-medium px-1.5 py-0.5 rounded ${st.tone}`}>{st.label}</span>
+                          <TrackingLine carrier={o.carrier} tracking={o.tracking_number} />
+                        </span>
+                        {o.product_id && (o.payment_status === 'paid' || o.status === 'shipping' || o.status === 'delivered') && (
+                          <ReviewButton order={o} className="mt-1.5" />
+                        )}
                       </div>
                       <div className="text-right shrink-0">
                         <p className="text-[14px] font-semibold tabular-nums">{fmtPrice(o.total ?? o.unit_price)}</p>

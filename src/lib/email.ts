@@ -1,3 +1,4 @@
+import { SITE_URL } from '@/lib/serverDb';
 /**
  * Transactional email (server only) via Resend — https://resend.com
  * Env:
@@ -48,4 +49,4 @@ export async function sendEmail(to: string | string[], subject: string, html: st
   }
 }
 
-export const siteUrl = () => process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://kbridge-store.vercel.app';
+export const siteUrl = () => SITE_URL;

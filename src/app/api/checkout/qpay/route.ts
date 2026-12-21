@@ -1,3 +1,4 @@
+import { SITE_URL } from '@/lib/serverDb';
 import { NextResponse } from 'next/server';
 import { createQPayInvoice } from '@/lib/qpay';
 import { adminDb, currentUser, markPaid } from '@/lib/qpayServer';
@@ -38,7 +39,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ paid: true, amount: 0 });
     }
 
-    const site = process.env.NEXT_PUBLIC_SITE_URL || new URL(req.url).origin;
+    const site = SITE_URL;
     const invoice = await createQPayInvoice({
       amount,
       description,

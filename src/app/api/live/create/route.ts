@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
+import { notifyLiveStarted } from '@/lib/liveNotify';
 import { adminClient, cfConfig, cfErrorMessage, requireSeller } from '@/lib/liveServer';
 
 export async function POST(req: Request) {
@@ -93,6 +94,12 @@ export async function POST(req: Request) {
     // Don't leave an orphan Cloudflare input behind
     await fetch(`${cf.base}/${result.uid}`, { method: 'DELETE', headers: cf.headers }).catch(() => {});
     return NextResponse.json({ error: `Лайв хадгалахад алдаа: ${error?.message ?? 'тодорхойгүй'}` }, { status: 500 });
+  }
+
+  // push "store went live" to followers + reminder subscribers, after the response is sent
+  if (seller.storeId) {
+    const sid = seller.storeId, liveId = data.id as string;
+    after(() => notifyLiveStarted(db, sid, liveId, title).catch((e) => console.error('[live push]', e)));
   }
 
   return NextResponse.json({

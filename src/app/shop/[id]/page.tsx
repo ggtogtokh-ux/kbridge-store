@@ -4,6 +4,7 @@ import { products, getProduct } from '@/lib/catalog';
 import ProductDetail from '@/components/product/ProductDetail';
 import { dbToProduct } from '@/lib/productUtils';
 import { createClient } from '@supabase/supabase-js';
+import { fmtMnt, clip } from '@/lib/serverDb';
 
 export const dynamicParams = true;
 
@@ -24,14 +25,20 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const product = getProduct(id) ?? await fetchDbProduct(id);
   if (!product) return {};
+  const price = fmtMnt(product.price) + (product.orig && product.orig > product.price ? ` (${fmtMnt(product.orig)}-с хямдарсан)` : '');
+  const desc = clip(`${price} · ${product.desc?.mn || product.desc?.en || product.brand}`, 160);
   return {
     title: `${product.name} — KBridge.Store`,
-    description: product.desc?.mn || product.desc?.en || `${product.name} · ${product.brand}`,
+    description: desc,
+    alternates: { canonical: `/shop/${id}` },
     openGraph: {
-      title: product.name,
-      description: product.desc?.mn || '',
-      images: product.img ? [{ url: product.img }] : [],
+      type: 'website',
+      url: `/shop/${id}`,
+      title: `${product.name} · ${fmtMnt(product.price)}`,
+      description: desc,
+      images: product.img ? [{ url: product.img, alt: product.name }] : undefined,
     },
+    twitter: { card: 'summary_large_image', title: product.name, description: desc, images: product.img ? [product.img] : undefined },
   };
 }
 

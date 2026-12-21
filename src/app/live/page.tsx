@@ -5,6 +5,7 @@ import { type LiveSession } from '@/lib/catalog';
 import LiveGrid from '@/components/live/LiveGrid';
 import LiveCard from '@/components/ui/LiveCard';
 import SignupPromo from '@/components/ui/SignupPromo';
+import UpcomingLives from '@/components/live/UpcomingLives';
 import { supabase } from '@/lib/auth';
 import { mapLiveRow, withHosts } from '@/lib/liveSessions';
 import { useT } from '@/lib/tx';
@@ -55,6 +56,8 @@ export default function LivePage() {
             <span className="w-7 h-7 border-2 border-ivory/15 border-t-ivory rounded-full animate-spin" />
           </div>
         )}
+
+        <UpcomingLives dark className="mt-10" />
 
         {replays.length > 0 && (
           <section className="mt-14">

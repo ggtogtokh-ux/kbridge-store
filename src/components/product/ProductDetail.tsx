@@ -12,6 +12,7 @@ import { supabase } from '@/lib/auth';
 import type { DbProduct } from '@/lib/db';
 import { dbToProduct } from '@/lib/productUtils';
 import { useT } from '@/lib/tx';
+import ProductReviews from './ProductReviews';
 
 export default function ProductDetail({ product: p }: { product: Product }) {
   const { add } = useCart();
@@ -147,6 +148,8 @@ export default function ProductDetail({ product: p }: { product: Product }) {
           </div>
         </div>
       </div>
+
+      <ProductReviews productId={p.id} />
 
       {related.length > 0 && (
         <section className="container-lux mt-32">

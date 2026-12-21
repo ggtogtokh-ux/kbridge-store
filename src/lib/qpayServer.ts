@@ -1,3 +1,4 @@
+import { pushToUsers, won } from '@/lib/pushServer';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
@@ -64,6 +65,12 @@ async function notifyPaid(db: SupabaseClient, ids: string[]) {
   for (const [storeId, os] of byStore) {
     const st = (stores ?? []).find((x: { id: string }) => x.id === storeId) as { name: string; owner_id: string } | undefined;
     if (st?.owner_id) {
+      const sum = os.reduce((t, o) => t + Number(o.total ?? 0), 0);
+      await pushToUsers(db, [st.owner_id], {
+        title: `💰 Төлбөр орлоо — ${st.name}`,
+        body: `${os[0].product_name ?? 'Бараа'}${os.length > 1 ? ` +${os.length - 1}` : ''} · ${won(sum)}`,
+        url: '/dashboard?tab=orders', tag: `paid-${os[0].id}`,
+      }).catch(() => 0);
       const { data: u } = await db.auth.admin.getUserById(st.owner_id);
       if (u?.user?.email) {
         await sendEmail(u.user.email, `🛍 Шинэ төлөгдсөн захиалга — ${st.name}`,

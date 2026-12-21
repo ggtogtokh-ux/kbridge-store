@@ -10,6 +10,9 @@ import {
 } from 'lucide-react';
 import BrowserStreamer from '@/components/live/BrowserStreamer';
 import { EnableOrderAlerts } from '@/components/layout/OrderNotifier';
+import { PushCard } from '@/components/pwa/AppCards';
+import ScheduleManager from '@/components/dashboard/ScheduleManager';
+import TrackingEditor from '@/components/dashboard/TrackingEditor';
 import UsersTab from '@/components/admin/UsersTab';
 import ApplicationsTab from '@/components/admin/ApplicationsTab';
 import { useAuth } from '@/lib/auth';
@@ -176,13 +179,13 @@ export default function DashboardPage() {
   ];
 
   const tabs: [Tab, React.ReactNode, string][] = [
-    ['overview',  <BarChart2 size={14} />, t.tabs.overview],
-    ...(isAdmin ? [['stores', <StoreIcon size={14} />, t.tabs.stores] as [Tab, React.ReactNode, string]] : []),
-    ['products', <Package size={14} />, t.tabs.products],
-    ['live',     <Radio size={14} />,   t.tabs.live],
-    ['orders',   <TrendingUp size={14} />, t.tabs.orders],
-    ...(isAdmin ? [['users', <ShieldCheck size={14} />, x.users.tab] as [Tab, React.ReactNode, string]] : []),
-    ...(isAdmin ? [['applications', <ClipboardList size={14} />, x.apply.tab] as [Tab, React.ReactNode, string]] : []),
+    ['overview',  <BarChart2 key="overview" size={14} />, t.tabs.overview],
+    ...(isAdmin ? [['stores', <StoreIcon key="stores" size={14} />, t.tabs.stores] as [Tab, React.ReactNode, string]] : []),
+    ['products', <Package key="products" size={14} />, t.tabs.products],
+    ['live',     <Radio key="live" size={14} />,   t.tabs.live],
+    ['orders',   <TrendingUp key="orders" size={14} />, t.tabs.orders],
+    ...(isAdmin ? [['users', <ShieldCheck key="users" size={14} />, x.users.tab] as [Tab, React.ReactNode, string]] : []),
+    ...(isAdmin ? [['applications', <ClipboardList key="applications" size={14} />, x.apply.tab] as [Tab, React.ReactNode, string]] : []),
   ];
 
 
@@ -201,7 +204,7 @@ export default function DashboardPage() {
             <span className="shrink-0 h-10 px-4 rounded-full bg-live text-[13px] font-semibold flex items-center">{x.scope.createStore}</span>
           </Link>
         )}
-        <div className="mb-4"><EnableOrderAlerts /></div>
+        <div className="mb-4 space-y-3"><PushCard seller className="border border-line" /><EnableOrderAlerts /></div>
         {isAdmin && (
           <button
             onClick={async () => {
@@ -431,6 +434,7 @@ export default function DashboardPage() {
         {/* ── LIVE ── */}
         {tab === 'live' && (
           <div>
+            {myStore && <ScheduleManager storeId={myStore.id} />}
             <div className="flex items-center justify-between mb-6">
               <p className="text-sm text-stone">{t.liveCount(dbSessions.length)}</p>
               <button onClick={() => setModal('live')} className="btn btn-ink h-9 px-4 text-xs flex items-center gap-2">
@@ -594,6 +598,7 @@ function OrdersTab({ myOrders, statusCls, t, updateOrderStatus, loadStoreData }:
                           <span className="text-mute">{new Date(o.created_at).toLocaleDateString('mn-MN')}</span>
                         </div>
                         {o.address && <p className="text-xs text-mute truncate">{o.address}</p>}
+                        <TrackingEditor order={o} onSaved={loadStoreData} />
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
                         <p className="text-sm tabular-nums">{fmtPrice(o.total ?? o.unit_price)}</p>

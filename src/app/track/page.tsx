@@ -1,5 +1,6 @@
 'use client';
 
+import TrackingLine from '@/components/ui/TrackingLine';
 import { useState } from 'react';
 import { Search, Package, ChevronRight } from 'lucide-react';
 import { fmtPrice } from '@/lib/catalog';
@@ -83,6 +84,7 @@ export default function TrackPage() {
                     <p className="text-sm font-medium truncate">{o.product_name ?? x.common.product}</p>
                     <p className="text-xs text-stone mt-0.5">{x.common.pcs(o.quantity)} · {new Date(o.created_at).toLocaleDateString('mn-MN')}</p>
                     {o.address && <p className="text-xs text-mute mt-0.5 truncate">{o.address}</p>}
+                    <TrackingLine carrier={o.carrier} tracking={o.tracking_number} className="mt-1" />
                   </div>
                   <div className="text-right shrink-0 space-y-2">
                     <p className="text-sm tabular-nums">{fmtPrice(o.total ?? o.unit_price)}</p>

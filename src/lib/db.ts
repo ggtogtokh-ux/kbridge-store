@@ -1,3 +1,4 @@
+import { authedPost } from '@/lib/push';
 import { supabase } from './auth';
 
 export type Store = {
@@ -58,6 +59,9 @@ export type DbOrder = {
   coupon_id?: string | null;
   payment_status?: 'unpaid' | 'paid' | null;
   paid_at?: string | null;
+  carrier?: string | null;
+  tracking_number?: string | null;
+  shipped_at?: string | null;
   created_at: string;
 };
 
@@ -139,6 +143,7 @@ export async function createOrder(o: Omit<DbOrder, 'id' | 'created_at' | 'produc
   const { data, error } = await supabase.from('orders').insert(o).select().single();
   if (error) { console.error('[createOrder] error:', error.message, error.details, error.hint); return null; }
   // stock is decreased by the `trg_orders_decrease_stock` DB trigger (supabase_seller_scope.sql)
+  void authedPost('/api/orders/notify', { orderIds: [data.id] }); // push "new order" to the seller
   return data as DbOrder;
 }
 
@@ -206,5 +211,23 @@ export async function fetchAllOrders(): Promise<DbOrder[]> {
 
 export async function updateOrderStatus(id: string, status: DbOrder['status']): Promise<void> {
   if (!supabase) return;
-  await supabase.from('orders').update({ status }).eq('id', id);
+  const patch: Record<string, unknown> = { status };
+  if (status === 'shipping') patch.shipped_at = new Date().toISOString();
+  let { error } = await supabase.from('orders').update(patch).eq('id', id);
+  if (error && patch.shipped_at) ({ error } = await supabase.from('orders').update({ status }).eq('id', id)); // column not migrated yet
+  if (!error) void authedPost('/api/orders/status-notify', { orderId: id });
+}
+
+/** Seller saves carrier + tracking number (also flips a pending/confirmed order to "shipping"). */
+export async function updateOrderTracking(o: DbOrder, carrier: string, tracking: string): Promise<boolean> {
+  if (!supabase) return false;
+  const patch: Record<string, unknown> = { carrier: carrier.trim() || null, tracking_number: tracking.trim() || null };
+  if (tracking.trim() && (o.status === 'pending' || o.status === 'confirmed')) {
+    patch.status = 'shipping';
+    patch.shipped_at = new Date().toISOString();
+  }
+  const { error } = await supabase.from('orders').update(patch).eq('id', o.id);
+  if (error) { console.error('[updateOrderTracking]', error.message); return false; }
+  void authedPost('/api/orders/status-notify', { orderId: o.id });
+  return true;
 }

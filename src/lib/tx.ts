@@ -175,6 +175,36 @@ const mn = {
     noApp: 'Имэйл апп нээгдээгүй бол info@k-bridge.app хаяг руу өөрийн имэйлээсээ шууд бичнэ үү.', copy: 'Хаяг хуулах', copied: 'Хуулагдлаа ✓',
     viaMail: 'Имэйлээр илгээх', applySubject: (n: string) => `Худалдагчийн өргөдөл — ${n}`, contactSubject: (n: string) => `KBridge сайтаас — ${n}`,
   },
+  pwa: {
+    install: 'Апп болгон суулгах', installSub: 'Нүүр дэлгэцэндээ нэмээд апп шиг нээгээрэй', installBtn: 'Суулгах',
+    iosTitle: 'iPhone-д суулгах', iosSteps: 'Safari-н доод талын Хуваалцах (□↑) товчийг дараад “Нүүр дэлгэцэнд нэмэх”-ийг сонгоно уу.',
+    later: 'Дараа', ok: 'Ойлголоо',
+  },
+  push: {
+    title: 'Мэдэгдэл авах', sub: 'Дагасан дэлгүүр лайв эхлэх, захиалгын явц утсанд шууд ирнэ',
+    sellerSub: 'Шинэ захиалга, төлбөр орох бүрт утсанд шууд мэдэгдэл ирнэ',
+    on: 'Мэдэгдэл асаалттай', enable: 'Асаах', test: 'Туршиж үзэх', testSent: 'Туршилтын мэдэгдэл илгээлээ',
+    blocked: 'Мэдэгдэл хаагдсан байна. Браузерын тохиргооноос энэ сайтад зөвшөөрөл өгнө үү.',
+    iosInstall: 'iPhone дээр мэдэгдэл авахын тулд эхлээд сайтаа нүүр дэлгэцэнд нэмээд тэндээс нээнэ үү.',
+    login: 'Мэдэгдэл авахын тулд нэвтэрнэ үү', failed: 'Мэдэгдэл асаахад алдаа гарлаа. Дахин оролдоно уу.',
+    unsupported: 'Энэ браузер мэдэгдэл дэмжихгүй байна',
+  },
+  sched: {
+    upcoming: 'Удахгүй болох лайв', remind: 'Сануулах', reminded: 'Сануулна',
+    waiting: (n: number) => `${n} хүн хүлээж байна`, announce: 'Лайв зарлах',
+    titleLabel: 'Лайвын гарчиг', titlePh: 'Жишээ: Өвлийн пальто 30% хямдрал', when: 'Эхлэх цаг', save: 'Зарлах',
+    none: 'Зарласан лайв алга', del: 'Устгах', today: 'Өнөөдөр', tomorrow: 'Маргааш', startsSoon: 'Удахгүй эхэлнэ',
+    pastErr: 'Ирээдүйн цаг сонгоно уу', hint: 'Дагагчид болон “Сануулах” дарсан хүмүүст лайв эхлэхэд мэдэгдэл очно.',
+  },
+  ship: {
+    carrier: 'Хүргэлтийн компани', carrierPh: 'Жишээ: CJ, Монгол шуудан', tracking: 'Хүргэлтийн дугаар', save: 'Хадгалах',
+    shippedAt: 'Илгээсэн', add: 'Хүргэлтийн дугаар', copy: 'Хуулах', copied: 'Хуулагдлаа', saved: 'Хадгалагдлаа',
+  },
+  rev: {
+    title: 'Үнэлгээ', none: 'Одоогоор үнэлгээ алга', write: 'Үнэлгээ өгөх', done: 'Үнэлгээ өгсөн',
+    placeholder: 'Бараа ямар байсан бэ? (заавал биш)', submit: 'Илгээх', photo: 'Зураг нэмэх', thanks: 'Баярлалаа! Үнэлгээ нийтлэгдлээ.',
+    count: (n: number) => `${n} үнэлгээ`, verified: 'Худалдан авсан', err: 'Илгээж чадсангүй', del: 'Устгах', pick: 'Од сонгоно уу',
+  },
   notFound: { title: 'Хуудас олдсонгүй', sub: 'Та хайж буй хуудас устгагдсан, нэр нь өөрчлөгдсөн эсвэл байхгүй байна.' },
 };
 
@@ -349,6 +379,36 @@ const ko: X = {
     noApp: '메일 앱이 열리지 않으면 본인 이메일로 info@k-bridge.app 에 직접 보내주세요.', copy: '주소 복사', copied: '복사됨 ✓',
     viaMail: '이메일로 보내기', applySubject: (n) => `셀러 입점 신청 — ${n}`, contactSubject: (n) => `KBridge 문의 — ${n}`,
   },
+  pwa: {
+    install: '앱으로 설치하기', installSub: '홈 화면에 추가하고 앱처럼 열어보세요', installBtn: '설치',
+    iosTitle: 'iPhone에 설치', iosSteps: 'Safari 하단의 공유(□↑) 버튼을 누르고 “홈 화면에 추가”를 선택하세요.',
+    later: '나중에', ok: '확인',
+  },
+  push: {
+    title: '알림 받기', sub: '팔로우한 스토어의 라이브 시작, 주문 진행 상황을 바로 알려드려요',
+    sellerSub: '새 주문, 결제 완료 시 휴대폰으로 바로 알림이 와요',
+    on: '알림 켜짐', enable: '켜기', test: '테스트', testSent: '테스트 알림을 보냈어요',
+    blocked: '알림이 차단되어 있어요. 브라우저 설정에서 이 사이트의 알림을 허용해 주세요.',
+    iosInstall: 'iPhone에서 알림을 받으려면 먼저 홈 화면에 추가한 뒤 그곳에서 열어 주세요.',
+    login: '알림을 받으려면 로그인하세요', failed: '알림을 켜지 못했어요. 다시 시도해 주세요.',
+    unsupported: '이 브라우저는 알림을 지원하지 않아요',
+  },
+  sched: {
+    upcoming: '방송 예정 라이브', remind: '알림 신청', reminded: '알림 예정',
+    waiting: (n: number) => `${n}명 대기 중`, announce: '라이브 예고하기',
+    titleLabel: '라이브 제목', titlePh: '예: 겨울 코트 30% 할인', when: '시작 시간', save: '예고 등록',
+    none: '예고된 라이브가 없어요', del: '삭제', today: '오늘', tomorrow: '내일', startsSoon: '곧 시작',
+    pastErr: '미래 시간을 선택하세요', hint: '팔로워와 알림 신청한 분들께 라이브 시작 시 알림이 가요.',
+  },
+  ship: {
+    carrier: '택배사', carrierPh: '예: CJ대한통운, 몽골 우체국', tracking: '운송장 번호', save: '저장',
+    shippedAt: '발송', add: '운송장 번호', copy: '복사', copied: '복사됨', saved: '저장됨',
+  },
+  rev: {
+    title: '리뷰', none: '아직 리뷰가 없어요', write: '리뷰 쓰기', done: '리뷰 작성 완료',
+    placeholder: '상품은 어땠나요? (선택)', submit: '등록', photo: '사진 추가', thanks: '감사합니다! 리뷰가 등록됐어요.',
+    count: (n: number) => `리뷰 ${n}개`, verified: '구매 인증', err: '등록하지 못했어요', del: '삭제', pick: '별점을 선택하세요',
+  },
   notFound: { title: '페이지를 찾을 수 없습니다', sub: '찾으시는 페이지가 삭제되었거나 주소가 변경되었습니다.' },
 };
 
@@ -520,6 +580,36 @@ const en: X = {
     to: 'info@k-bridge.app', opened: 'Your email app opened — tap "Send" to send it.',
     noApp: "If no email app opened, write to info@k-bridge.app from your own email.", copy: 'Copy address', copied: 'Copied ✓',
     viaMail: 'Send by email', applySubject: (n) => `Seller application — ${n}`, contactSubject: (n) => `From KBridge site — ${n}`,
+  },
+  pwa: {
+    install: 'Install as an app', installSub: 'Add to your home screen and open it like an app', installBtn: 'Install',
+    iosTitle: 'Install on iPhone', iosSteps: 'Tap the Share (□↑) button at the bottom of Safari, then choose “Add to Home Screen”.',
+    later: 'Later', ok: 'Got it',
+  },
+  push: {
+    title: 'Get notifications', sub: 'Lives from stores you follow and order updates, straight to your phone',
+    sellerSub: 'Get a phone notification for every new order and payment',
+    on: 'Notifications on', enable: 'Turn on', test: 'Test', testSent: 'Test notification sent',
+    blocked: 'Notifications are blocked. Allow them for this site in your browser settings.',
+    iosInstall: 'On iPhone, add the site to your home screen first and open it from there to get notifications.',
+    login: 'Log in to get notifications', failed: "Couldn't turn on notifications. Please try again.",
+    unsupported: "This browser doesn't support notifications",
+  },
+  sched: {
+    upcoming: 'Upcoming lives', remind: 'Remind me', reminded: 'Reminder set',
+    waiting: (n: number) => `${n} waiting`, announce: 'Announce a live',
+    titleLabel: 'Live title', titlePh: 'e.g. Winter coats 30% off', when: 'Starts at', save: 'Announce',
+    none: 'No upcoming lives', del: 'Delete', today: 'Today', tomorrow: 'Tomorrow', startsSoon: 'Starting soon',
+    pastErr: 'Pick a time in the future', hint: 'Followers and people who tap “Remind me” get a notification when you go live.',
+  },
+  ship: {
+    carrier: 'Carrier', carrierPh: 'e.g. CJ, Mongol Post', tracking: 'Tracking number', save: 'Save',
+    shippedAt: 'Shipped', add: 'Tracking number', copy: 'Copy', copied: 'Copied', saved: 'Saved',
+  },
+  rev: {
+    title: 'Reviews', none: 'No reviews yet', write: 'Write a review', done: 'Reviewed',
+    placeholder: 'How was it? (optional)', submit: 'Submit', photo: 'Add photo', thanks: 'Thank you! Your review is live.',
+    count: (n: number) => `${n} reviews`, verified: 'Verified purchase', err: "Couldn't submit", del: 'Delete', pick: 'Pick a rating',
   },
   notFound: { title: 'Page not found', sub: "The page you're looking for was removed, renamed or doesn't exist." },
 };

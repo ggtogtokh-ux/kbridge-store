@@ -11,6 +11,8 @@ import { useT } from '@/lib/tx';
 import ProductCard from '@/components/ui/ProductCard';
 import SignupPromo from '@/components/ui/SignupPromo';
 import LiveStrip from './LiveStrip';
+import UpcomingLives from '@/components/live/UpcomingLives';
+import { InstallBanner } from '@/components/pwa/AppCards';
 
 type Sort = 'new' | 'low' | 'high' | 'sale';
 
@@ -58,7 +60,9 @@ export default function HomeFeed() {
       </form>
 
       <LiveStrip />
+      <UpcomingLives />
       <SignupPromo />
+      <InstallBanner />
 
       {/* categories + sort (sticky under the top bar) */}
       <div className="sticky top-[var(--nav-h)] z-20 -mx-4 px-4 md:mx-0 md:px-0 py-2 bg-ivory/95 backdrop-blur">

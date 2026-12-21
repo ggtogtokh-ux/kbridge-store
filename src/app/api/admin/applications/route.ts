@@ -1,3 +1,4 @@
+import { pushToUsers } from '@/lib/pushServer';
 import { NextResponse } from 'next/server';
 import { adminClient, requireAdmin } from '@/lib/liveServer';
 import { emailHtml, sendEmail, siteUrl } from '@/lib/email';
@@ -53,6 +54,10 @@ export async function POST(req: Request) {
     reason: action === 'reject' ? String(reason ?? '').slice(0, 500) || null : null,
     reviewed_at: new Date().toISOString(),
   }).eq('id', id);
+
+  await pushToUsers(db, [app.user_id], action === 'approve'
+    ? { title: '🎉 Худалдагчийн өргөдөл зөвшөөрөгдлөө', body: `${app.store_name} — дэлгүүрээ тохируулаад бараагаа нэмээрэй`, url: '/seller/store' }
+    : { title: 'Өргөдлийн хариу ирлээ', body: app.store_name, url: '/seller/apply' }).catch(() => 0);
 
   if (app.email) {
     await sendEmail(

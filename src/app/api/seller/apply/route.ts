@@ -1,3 +1,4 @@
+import { adminIds, pushToUsers } from '@/lib/pushServer';
 import { NextResponse } from 'next/server';
 import { adminDb, currentUser } from '@/lib/qpayServer';
 import { ADMIN_EMAIL, emailHtml, sendEmail, siteUrl } from '@/lib/email';
@@ -38,6 +39,9 @@ export async function POST(req: Request) {
   const { data, error } = await db.from('seller_applications').insert(row).select().single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
+  await pushToUsers(db, await adminIds(db), {
+    title: '🛍 Шинэ худалдагчийн өргөдөл', body: `${store_name} · ${phone}`, url: '/dashboard?tab=applications', tag: `apply-${data.id}`,
+  }).catch(() => 0);
   await sendEmail(
     ADMIN_EMAIL,
     `🛍 Шинэ худалдагчийн өргөдөл: ${store_name}`,

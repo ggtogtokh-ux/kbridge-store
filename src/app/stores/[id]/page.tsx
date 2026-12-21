@@ -12,6 +12,7 @@ import { useFollow } from '@/lib/follows';
 import { useI18n } from '@/lib/i18n';
 import { useT } from '@/lib/tx';
 import ProductCard from '@/components/ui/ProductCard';
+import UpcomingLives from '@/components/live/UpcomingLives';
 
 export default function StorePage({ params }: { params: Promise<{ id: string }> }) {
   const x = useT();
@@ -103,6 +104,8 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
             <span className="shrink-0 h-9 px-4 rounded-full bg-live text-[13px] font-semibold flex items-center">{x.live.watchNow}</span>
           </Link>
         )}
+
+        {id && <UpcomingLives storeId={id} className="mt-6" />}
 
         {/* products */}
         <h2 className="mt-10 mb-4 text-[17px] font-bold">{x.store.products}</h2>
