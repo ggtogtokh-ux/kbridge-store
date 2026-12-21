@@ -53,20 +53,34 @@ export default function DashboardPage() {
   const [myOrders, setMyOrders] = useState<DbOrder[]>([]);
   const [allStores, setAllStores] = useState<Store[]>([]);
 
-  function fetchSessions() {
-    if (!supabase) return;
-    supabase
+  const [followers, setFollowers] = useState(0);
+
+  // Sellers only ever see THEIR store's lives; admins see all
+  async function fetchSessions(storeIdArg?: string | null) {
+    if (!supabase || !user) return;
+    let q = supabase
       .from('live_sessions')
-      .select('id, title, created_at, stream_url, status, ended_at')
+      .select('id, title, created_at, stream_url, status, ended_at, store_id')
       .order('created_at', { ascending: false })
-      .limit(30)
-      .then(({ data }) => { if (data) setDbSessions(data as DbSession[]); });
+      .limit(30);
+    if (user.role !== 'admin') {
+      const sid = storeIdArg !== undefined ? storeIdArg : myStore?.id ?? (await fetchMyStore(user.id))?.id;
+      if (!sid) { setDbSessions([]); return; }
+      q = q.eq('store_id', sid);
+    }
+    const { data } = await q;
+    if (data) setDbSessions(data as DbSession[]);
   }
 
   async function loadStoreData() {
     if (!user) return;
     const store = await fetchMyStore(user.id);
     setMyStore(store);
+    fetchSessions(store?.id ?? null);
+    if (store && supabase) {
+      supabase.from('store_follows').select('user_id', { count: 'exact', head: true }).eq('store_id', store.id)
+        .then(({ count }) => setFollowers(count ?? 0));
+    }
     if (user.role === 'admin') {
       const [stores, orders] = await Promise.all([fetchAllStores(), fetchAllOrders()]);
       setAllStores(stores);
@@ -82,7 +96,7 @@ export default function DashboardPage() {
     }
   }
 
-  useEffect(() => { fetchSessions(); }, [modal]);
+  useEffect(() => { if (user) fetchSessions(); }, [modal]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!loading && user) loadStoreData(); }, [user, loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // open a tab from the URL (e.g. order notification → /dashboard?tab=orders)
@@ -113,6 +127,7 @@ export default function DashboardPage() {
 
   async function deleteSession(id: string) {
     if (!supabase) return;
+    if (!dbSessions.some((x) => x.id === id)) return; // never touch lives outside this dashboard's scope
     await supabase.from('live_sessions').delete().eq('id', id);
     setDbSessions((prev) => prev.filter((s) => s.id !== id));
   }
@@ -134,15 +149,27 @@ export default function DashboardPage() {
 
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-  const monthOrders = myOrders.filter(o => o.created_at >= monthStart);
+  const paidOrders = myOrders.filter(o => o.status !== 'cancelled');
+  const monthOrders = paidOrders.filter(o => o.created_at >= monthStart);
   const monthRevenue = monthOrders.reduce((s, o) => s + (o.total ?? o.unit_price), 0);
+  const totalRevenue = paidOrders.reduce((s, o) => s + (o.total ?? o.unit_price), 0);
+  const unitsSold = paidOrders.reduce((s, o) => s + (o.quantity ?? 1), 0);
+  const soldBy = new Map<string, number>();
+  paidOrders.forEach(o => { if (o.product_id) soldBy.set(o.product_id, (soldBy.get(o.product_id) ?? 0) + (o.quantity ?? 1)); });
+  const topProducts = [...myProducts].sort((a, b) => (soldBy.get(b.id) ?? 0) - (soldBy.get(a.id) ?? 0));
   const liveLive = dbSessions.filter(s => s.status === 'live').length;
 
-  const realStats = [
+  const SC = x.scope;
+  const realStats = isAdmin ? [
     { label: D.revMonth, value: fmtPrice(monthRevenue), delta: D.ordersN(monthOrders.length), up: true, sub: D.thisMonth },
-    { label: D.totalStores, value: String(isAdmin ? allStores.length : (myStore ? 1 : 0)), delta: D.registered, up: true, sub: D.active },
+    { label: D.totalStores, value: String(allStores.length), delta: D.registered, up: true, sub: D.active },
     { label: D.liveNow, value: String(liveLive), delta: D.totalN(dbSessions.length), up: liveLive > 0, sub: D.live },
     { label: D.totalProducts, value: String(myProducts.length), delta: D.ordersN(myOrders.length), up: true, sub: D.total },
+  ] : [
+    { label: D.revMonth, value: fmtPrice(monthRevenue), delta: D.ordersN(monthOrders.length), up: true, sub: D.thisMonth },
+    { label: SC.totalRevenue, value: fmtPrice(totalRevenue), delta: D.ordersN(paidOrders.length), up: true, sub: SC.allTime },
+    { label: SC.sold, value: SC.pcs(unitsSold), delta: SC.products(myProducts.length), up: true, sub: SC.lives(dbSessions.length) },
+    { label: SC.followers, value: String(followers), delta: liveLive > 0 ? `● ${D.liveNow}` : SC.lives(dbSessions.length), up: liveLive > 0, sub: myStore?.name ?? '' },
   ];
 
   const tabs: [Tab, React.ReactNode, string][] = [
@@ -160,6 +187,16 @@ export default function DashboardPage() {
       <div className="container-lux pt-10 pb-24">
 
         {/* Header */}
+        {!isAdmin && !myStore && (
+          <Link href="/seller/store" className="mb-4 flex items-center gap-4 rounded-xl bg-ink text-ivory p-5">
+            <StoreIcon size={26} className="shrink-0 text-gold" />
+            <span className="flex-1">
+              <span className="block text-[16px] font-semibold">{x.scope.noStoreTitle}</span>
+              <span className="block text-[13px] text-ivory/70">{x.scope.noStoreSub}</span>
+            </span>
+            <span className="shrink-0 h-10 px-4 rounded-full bg-live text-[13px] font-semibold flex items-center">{x.scope.createStore}</span>
+          </Link>
+        )}
         <div className="mb-4"><EnableOrderAlerts /></div>
         <div className="flex flex-wrap items-end justify-between gap-4 mb-10 border-b border-line pb-8">
           <div>
@@ -240,7 +277,7 @@ export default function DashboardPage() {
             <div>
               <h2 className="display text-xl mb-5">{t.productsTitle}</h2>
               <div className="border-y border-line divide-y divide-line">
-                {myProducts.slice(0, 5).map((p: DbProduct, i: number) => (
+                {topProducts.slice(0, 5).map((p: DbProduct, i: number) => (
                   <div key={p.id} className="flex items-center gap-5 py-4">
                     <span className="display text-2xl text-mute w-7 shrink-0">{i + 1}</span>
                     {p.img_url
@@ -253,7 +290,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="text-right shrink-0">
                       <p className="text-sm tabular-nums">{fmtPrice(p.price)}</p>
-                      <p className="text-xs text-stone mt-0.5">{t.stock(p.stock)}</p>
+                      <p className="text-xs text-stone mt-0.5">{(soldBy.get(p.id) ?? 0) > 0 ? SC.soldN(soldBy.get(p.id) ?? 0) : t.stock(p.stock)}</p>
                     </div>
                   </div>
                 ))}

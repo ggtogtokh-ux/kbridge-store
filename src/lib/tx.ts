@@ -127,6 +127,11 @@ const mn = {
     hint: 'Хэрэглэгч сайтад дор хаяж нэг удаа нэвтэрсэн байх ёстой. Role өөрчлөгдсөний дараа тэр хүн хуудсаа refresh хийнэ.',
     loadFail: 'Хэрэглэгчдийг ачаалж чадсангүй',
   },
+  scope: {
+    totalRevenue: 'Нийт орлого', allTime: 'бүх хугацаанд', sold: 'Зарагдсан бараа', pcs: (n: number) => `${n} ширхэг`, followers: 'Дагагчид',
+    noStoreTitle: 'Эхлээд дэлгүүрээ үүсгэнэ үү', noStoreSub: 'Бараа нэмэх, лайв хийхийн тулд дэлгүүрийн профайлаа тохируулна.', createStore: 'Дэлгүүр үүсгэх',
+    myStore: 'Миний дэлгүүр', soldN: (n: number) => `${n} зарагдсан`, products: (n: number) => `${n} бараа`, lives: (n: number) => `${n} лайв`,
+  },
   notFound: { title: 'Хуудас олдсонгүй', sub: 'Та хайж буй хуудас устгагдсан, нэр нь өөрчлөгдсөн эсвэл байхгүй байна.' },
 };
 
@@ -253,6 +258,11 @@ const ko: X = {
     hint: '회원은 최소 한 번 로그인해야 합니다. 권한 변경 후 해당 회원이 페이지를 새로고침하면 적용됩니다.',
     loadFail: '회원 목록을 불러오지 못했습니다',
   },
+  scope: {
+    totalRevenue: '누적 매출', allTime: '전체 기간', sold: '판매 수량', pcs: (n) => `${n}개`, followers: '팔로워',
+    noStoreTitle: '먼저 스토어를 만드세요', noStoreSub: '상품 등록과 라이브를 하려면 스토어 프로필을 설정하세요.', createStore: '스토어 만들기',
+    myStore: '내 스토어', soldN: (n) => `${n}개 판매`, products: (n) => `상품 ${n}개`, lives: (n) => `라이브 ${n}개`,
+  },
   notFound: { title: '페이지를 찾을 수 없습니다', sub: '찾으시는 페이지가 삭제되었거나 주소가 변경되었습니다.' },
 };
 
@@ -376,6 +386,11 @@ const en: X = {
     changed: (e, r) => `${e} → ${r} ✓`, selfDemote: "You can't remove your own admin role.",
     hint: 'The user must have signed in at least once. After a role change they just refresh the page.',
     loadFail: 'Could not load users',
+  },
+  scope: {
+    totalRevenue: 'Total revenue', allTime: 'all time', sold: 'Units sold', pcs: (n) => `${n} pcs`, followers: 'Followers',
+    noStoreTitle: 'Create your store first', noStoreSub: 'Set up your store profile to add products and go live.', createStore: 'Create store',
+    myStore: 'My store', soldN: (n) => `${n} sold`, products: (n) => `${n} products`, lives: (n) => `${n} lives`,
   },
   notFound: { title: 'Page not found', sub: "The page you're looking for was removed, renamed or doesn't exist." },
 };

@@ -141,7 +141,7 @@ export default function Navbar() {
                 style={{ fontSize: isKo ? 12 : 10, letterSpacing: isKo ? '0.04em' : '0.15em', textTransform: isKo ? 'none' : 'uppercase' }}
               >
                 <LayoutDashboard size={13} strokeWidth={1.5} />
-                {isKo ? '관리자' : 'Admin'}
+                {user.role === 'admin' ? x.users.admin : x.users.seller}
                 {pendingOrders > 0 && (
                   <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-live text-ivory flex items-center justify-center" style={{ fontSize: 9, fontWeight: 600 }}>
                     {pendingOrders > 9 ? '9+' : pendingOrders}
@@ -209,7 +209,7 @@ export default function Navbar() {
               {user && (user.role === 'admin' || user.role === 'seller') && (
                 <Link href="/dashboard" className="flex items-center gap-3 py-4 border-b border-line display text-2xl text-gold">
                   <LayoutDashboard size={20} strokeWidth={1.25} />
-                  {isKo ? '관리자' : 'Admin'}
+                  {user.role === 'admin' ? x.users.admin : x.users.seller}
                 </Link>
               )}
               {user ? (

@@ -13,6 +13,7 @@ import { useRouter } from 'next/navigation';
 import { createOrder } from '@/lib/db';
 import { useT } from '@/lib/tx';
 import { useFollow } from '@/lib/follows';
+import { useMyStoreId } from '@/lib/myStore';
 import { useCoupons, redeemCoupon } from '@/lib/coupons';
 import CouponPicker from '@/components/ui/CouponPicker';
 import SignupPromo from '@/components/ui/SignupPromo';
@@ -40,7 +41,9 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
   const [sheetTab, setSheetTab] = useState<'items' | 'cart'>('items');
   const { coupons, reload: reloadCoupons } = useCoupons();
   const [couponId, setCouponId] = useState<string | null>(null);
-  const canManage = user && (user.role === 'admin' || user.role === 'seller');
+  const myStoreId = useMyStoreId();
+  // Only an admin, or the seller who OWNS this live's store, can end / delete / pin
+  const canManage = !!user && (user.role === 'admin' || (user.role === 'seller' && !!live.storeId && myStoreId === live.storeId));
   const t = d.room;
   const title = pick(live.title);
   const who = (u: string) => (u === '__me__' ? t.you : u);

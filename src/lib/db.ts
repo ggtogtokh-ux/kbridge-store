@@ -133,12 +133,7 @@ export async function createOrder(o: Omit<DbOrder, 'id' | 'created_at' | 'produc
   if (!supabase) { console.error('[createOrder] supabase is null'); return null; }
   const { data, error } = await supabase.from('orders').insert(o).select().single();
   if (error) { console.error('[createOrder] error:', error.message, error.details, error.hint); return null; }
-  if (o.product_id) {
-    const { data: prod } = await supabase.from('products').select('stock').eq('id', o.product_id).single();
-    if (prod && prod.stock > 0) {
-      await supabase.from('products').update({ stock: Math.max(0, prod.stock - o.quantity) }).eq('id', o.product_id);
-    }
-  }
+  // stock is decreased by the `trg_orders_decrease_stock` DB trigger (supabase_seller_scope.sql)
   return data as DbOrder;
 }
 
