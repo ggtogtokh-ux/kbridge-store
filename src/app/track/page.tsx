@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { supabase } from '@/lib/auth';
 import { Search, Package, ChevronRight } from 'lucide-react';
 import { fmtPrice } from '@/lib/catalog';
 import type { DbOrder } from '@/lib/db';
@@ -25,18 +24,16 @@ export default function TrackPage() {
 
   async function handleSearch(e: React.FormEvent) {
     e.preventDefault();
-    if (!query.trim() || !supabase) return;
+    if (!query.trim()) return;
     setLoading(true);
     setSearched(true);
-    const q = query.trim();
-    const isPhone = /^\d/.test(q);
-    const { data } = await supabase
-      .from('orders')
-      .select('*')
-      .eq(isPhone ? 'phone' : 'buyer_email', q)
-      .order('created_at', { ascending: false })
-      .limit(20);
-    setOrders((data as DbOrder[]) ?? []);
+    const res = await fetch('/api/orders/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: query.trim() }),
+    }).catch(() => null);
+    const j = res ? await res.json().catch(() => ({})) : {};
+    setOrders((j.orders as DbOrder[]) ?? []);
     setLoading(false);
   }
 

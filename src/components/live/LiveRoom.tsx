@@ -17,6 +17,7 @@ import { useMyStoreId } from '@/lib/myStore';
 import { useCoupons, redeemCoupon } from '@/lib/coupons';
 import CouponPicker from '@/components/ui/CouponPicker';
 import SignupPromo from '@/components/ui/SignupPromo';
+import QPayPay from '@/components/ui/QPayPay';
 
 type Msg = { id: number; user: string; text: string; kind?: 'order' | 'host' };
 
@@ -68,6 +69,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
   const [orderForm, setOrderForm] = useState({ name: user?.name ?? '', phone: '', address: '' });
   const [ordering, setOrdering] = useState(false);
   const [orderDone, setOrderDone] = useState(false);
+  const [payOrderId, setPayOrderId] = useState<string | null>(null);
   const [orderErr, setOrderErr] = useState('');
   const chatRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -376,20 +378,28 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
       {/* ── Order Modal ── */}
       {orderProduct && (
         <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center">
-          <div className="absolute inset-0 bg-ink/50" onClick={() => { if (!ordering) { setOrderProduct(null); setOrderDone(false); } }} />
+          <div className="absolute inset-0 bg-ink/50" onClick={() => { if (!ordering) { setOrderProduct(null); setOrderDone(false); setPayOrderId(null); } }} />
           <div className="relative bg-ivory w-full sm:max-w-md sm:mx-4 max-h-[90vh] overflow-y-auto z-10">
             <div className="flex items-center justify-between px-5 py-4 border-b border-line">
               <span className="text-sm font-medium">{t.placeOrder}</span>
-              {!ordering && <button onClick={() => { setOrderProduct(null); setOrderDone(false); }}><X size={18} className="text-stone" /></button>}
+              {!ordering && <button onClick={() => { setOrderProduct(null); setOrderDone(false); setPayOrderId(null); }}><X size={18} className="text-stone" /></button>}
             </div>
-            {orderDone ? (
+            {payOrderId && !orderDone ? (
+              <div className="p-5">
+                <QPayPay
+                  orderIds={[payOrderId]}
+                  onPaid={() => setTimeout(() => setOrderDone(true), 1200)}
+                  onLater={() => setOrderDone(true)}
+                />
+              </div>
+            ) : orderDone ? (
               <div className="p-8 text-center">
                 <div className="w-14 h-14 rounded-full bg-emerald-50 flex items-center justify-center mx-auto mb-4">
                   <Check size={28} className="text-emerald-500" />
                 </div>
                 <p className="display text-xl mb-2">{x.live.orderSent}</p>
                 <p className="text-sm text-stone mb-6">{x.live.orderSentSub}</p>
-                <button onClick={() => { setOrderProduct(null); setOrderDone(false); }} className="btn btn-ink h-11 px-8 text-sm">{x.common.close}</button>
+                <button onClick={() => { setOrderProduct(null); setOrderDone(false); setPayOrderId(null); }} className="btn btn-ink h-11 px-8 text-sm">{x.common.close}</button>
               </div>
             ) : (
               <div className="p-5 space-y-4">
@@ -446,6 +456,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                 <button
                   disabled={ordering || !orderForm.name || !orderForm.phone}
                   onClick={async () => {
+                    if (!user) { router.push(`/login?from=${encodeURIComponent(window.location.pathname)}`); return; }
                     setOrdering(true);
                     setOrderErr('');
                     const isUuid = /^[0-9a-f-]{36}$/.test(orderProduct.id);
@@ -475,7 +486,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                       setCouponId(null);
                       reloadCoupons();
                     }
-                    setOrderDone(true);
+                    setPayOrderId(result.id); // → QPay
                     if (isLive) {
                       setMsgs(m => [...m, { id: idRef.current++, user: '__me__', text: orderProduct.name, kind: 'order' }]);
                       const name = maskedMe();

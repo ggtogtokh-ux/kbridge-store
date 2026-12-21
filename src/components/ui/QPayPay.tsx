@@ -67,6 +67,7 @@ export default function QPayPay({ orderIds, onPaid, onLater }: { orderIds: strin
     }
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { create(); return stop; }, [create]);
 
   useEffect(() => {

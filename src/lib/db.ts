@@ -139,6 +139,18 @@ export async function createOrder(o: Omit<DbOrder, 'id' | 'created_at' | 'produc
   return data as DbOrder;
 }
 
+/**
+ * Orders store `product_name` themselves; for old rows without it, look the names up
+ * separately (no DB join needed — orders has no foreign key to products).
+ */
+async function withProductNames(orders: DbOrder[]): Promise<DbOrder[]> {
+  const missing = [...new Set(orders.filter((o) => !o.product_name && o.product_id).map((o) => o.product_id as string))];
+  if (!missing.length || !supabase) return orders;
+  const { data } = await supabase.from('products').select('id, name').in('id', missing);
+  const names = new Map(((data ?? []) as { id: string; name: string }[]).map((p) => [p.id, p.name]));
+  return orders.map((o) => (o.product_name || !o.product_id ? o : { ...o, product_name: names.get(o.product_id) ?? null }));
+}
+
 function mergeProductName(o: Record<string, unknown>): DbOrder {
   const joined = o.products as { name: string } | null | undefined;
   return {
@@ -153,7 +165,7 @@ export async function fetchStoreOrders(storeId: string): Promise<DbOrder[]> {
   const ids = (products ?? []).map((p: { id: string }) => p.id);
   let query = supabase
     .from('orders')
-    .select('*, products(name)')
+    .select('*')
     .order('created_at', { ascending: false })
     .limit(100);
   if (ids.length > 0) {
@@ -163,30 +175,30 @@ export async function fetchStoreOrders(storeId: string): Promise<DbOrder[]> {
   }
   const { data, error } = await query;
   if (error) console.error('[fetchStoreOrders]', error);
-  return ((data ?? []) as Record<string, unknown>[]).map(mergeProductName);
+  return withProductNames(((data ?? []) as Record<string, unknown>[]).map(mergeProductName));
 }
 
 export async function fetchUserOrders(userId: string): Promise<DbOrder[]> {
   if (!supabase) return [];
   const { data, error } = await supabase
     .from('orders')
-    .select('*, products(name)')
+    .select('*')
     .eq('buyer_id', userId)
     .order('created_at', { ascending: false })
     .limit(50);
   if (error) console.error('[fetchUserOrders]', error);
-  return ((data ?? []) as Record<string, unknown>[]).map(mergeProductName);
+  return withProductNames(((data ?? []) as Record<string, unknown>[]).map(mergeProductName));
 }
 
 export async function fetchAllOrders(): Promise<DbOrder[]> {
   if (!supabase) return [];
   const { data, error } = await supabase
     .from('orders')
-    .select('*, products(name)')
+    .select('*')
     .order('created_at', { ascending: false })
     .limit(200);
   if (error) console.error('[fetchAllOrders]', error);
-  return ((data ?? []) as Record<string, unknown>[]).map(mergeProductName);
+  return withProductNames(((data ?? []) as Record<string, unknown>[]).map(mergeProductName));
 }
 
 export async function updateOrderStatus(id: string, status: DbOrder['status']): Promise<void> {

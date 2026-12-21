@@ -198,6 +198,28 @@ export default function DashboardPage() {
           </Link>
         )}
         <div className="mb-4"><EnableOrderAlerts /></div>
+        {isAdmin && (
+          <button
+            onClick={async () => {
+              const w = window.open('', '_blank'); // open first so the popup isn't blocked
+              const tok = supabase ? (await supabase.auth.getSession()).data.session?.access_token : '';
+              const res = await fetch('/api/admin/qpay-test', { headers: tok ? { Authorization: `Bearer ${tok}` } : {} });
+              const text = JSON.stringify(await res.json().catch(() => ({ ok: false, status: res.status })), null, 2);
+              if (w) {
+                w.document.title = 'QPay test';
+                const pre = w.document.createElement('pre');
+                pre.style.cssText = 'font:14px/1.5 monospace;padding:16px;white-space:pre-wrap';
+                pre.textContent = text;
+                w.document.body.appendChild(pre);
+              } else {
+                alert(text);
+              }
+            }}
+            className="mb-4 h-9 px-4 rounded-full border border-line text-[12.5px] hover:border-ink"
+          >
+            🧪 QPay test
+          </button>
+        )}
         <div className="flex flex-wrap items-end justify-between gap-4 mb-10 border-b border-line pb-8">
           <div>
             <p className="eyebrow mb-2">{isAdmin ? 'Admin · KBridge.Store' : t.sellerLabel}</p>
@@ -502,6 +524,7 @@ function OrdersTab({ myOrders, statusCls, t, updateOrderStatus, loadStoreData }:
   const [filter, setFilter] = useState<DbOrder['status'] | 'all'>('all');
   const statusKeys: (DbOrder['status'] | 'all')[] = ['all', 'pending', 'confirmed', 'shipping', 'delivered', 'cancelled'];
   const D = useT().dash;
+  const P = useT().pay;
   const statusMnMap: Record<string, string> = D.status;
 
   const filtered = filter === 'all' ? myOrders : myOrders.filter(o => o.status === filter);
@@ -538,6 +561,9 @@ function OrdersTab({ myOrders, statusCls, t, updateOrderStatus, loadStoreData }:
                         )}
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-stone">
                           <span>{o.customer_name ?? D.noName}</span>
+                          <span className={`px-1.5 rounded text-[10px] font-semibold ${o.payment_status === 'paid' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                            {o.payment_status === 'paid' ? P.paidBadge : P.unpaid}
+                          </span>
                           {o.buyer_email && <span className="text-mute">{o.buyer_email}</span>}
                           {o.phone && <span>{o.phone}</span>}
                           <span className="text-mute">{new Date(o.created_at).toLocaleDateString('mn-MN')}</span>

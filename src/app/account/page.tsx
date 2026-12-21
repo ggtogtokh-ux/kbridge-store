@@ -16,6 +16,7 @@ import { fetchLiveNow } from '@/lib/liveSessions';
 import { useI18n, LANGS } from '@/lib/i18n';
 import ProductCard from '@/components/ui/ProductCard';
 import { useCoupons, isUsable } from '@/lib/coupons';
+import QPayPay from '@/components/ui/QPayPay';
 import { useT } from '@/lib/tx';
 
 const STATUS_TONE: Record<string, string> = {
@@ -42,6 +43,7 @@ export default function AccountPage() {
   const [tab, setTab] = useState<Tab>('orders');
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const { coupons } = useCoupons();
+  const [payFor, setPayFor] = useState<string | null>(null);
 
   useEffect(() => {
     if (!loading && !user) router.replace('/login?from=/account');
@@ -60,6 +62,7 @@ export default function AccountPage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!wishIds.length) { setWishlist([]); return; }
     fetchProductsByIds(wishIds).then((rows) => setWishlist(rows.map((r) => dbToProduct(r))));
   }, [wishIds]);
@@ -253,7 +256,14 @@ export default function AccountPage() {
                         <p className="text-[12px] text-stone mt-0.5">{x.common.pcs(o.quantity)} · {new Date(o.created_at).toLocaleDateString(lang === 'ko' ? 'ko-KR' : lang === 'en' ? 'en-US' : 'mn-MN')}</p>
                         <span className={`inline-block mt-1 text-[11px] font-medium px-1.5 py-0.5 rounded ${st.tone}`}>{st.label}</span>
                       </div>
-                      <p className="text-[14px] font-semibold tabular-nums shrink-0">{fmtPrice(o.total ?? o.unit_price)}</p>
+                      <div className="text-right shrink-0">
+                        <p className="text-[14px] font-semibold tabular-nums">{fmtPrice(o.total ?? o.unit_price)}</p>
+                        {o.payment_status === 'paid' ? (
+                          <span className="text-[11px] text-emerald-700">{x.pay.paidBadge}</span>
+                        ) : o.status !== 'cancelled' ? (
+                          <button onClick={() => setPayFor(o.id)} className="mt-1 h-7 px-3 rounded-full bg-live text-ivory text-[11.5px] font-semibold">{x.pay.payNow}</button>
+                        ) : null}
+                      </div>
                     </li>
                   );
                 })}
@@ -302,6 +312,25 @@ export default function AccountPage() {
             </div>
           </div>
         </section>
+
+        {payFor && (
+          <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center">
+            <div className="absolute inset-0 bg-ink/50" onClick={() => setPayFor(null)} />
+            <div className="relative bg-paper w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 max-h-[92vh] overflow-y-auto">
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-[15px] font-bold">{x.pay.title}</p>
+                <button onClick={() => setPayFor(null)} className="text-stone text-[13px]">{x.common.close}</button>
+              </div>
+              <QPayPay
+                orderIds={[payFor]}
+                onPaid={() => {
+                  setOrders((os) => os.map((o) => (o.id === payFor ? { ...o, payment_status: 'paid', status: o.status === 'pending' ? 'confirmed' : o.status } : o)));
+                  setTimeout(() => setPayFor(null), 1500);
+                }}
+              />
+            </div>
+          </div>
+        )}
 
         <button
           onClick={signOut}
