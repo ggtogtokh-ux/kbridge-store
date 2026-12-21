@@ -1,5 +1,6 @@
 'use client';
 
+import { shrinkImage, mapLimit } from '@/lib/imageResize';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -710,6 +711,8 @@ function StoreModal({ onClose, userId, onSaved, editStore }: { onClose: () => vo
 }
 
 /* ── Product modal ── */
+const MAX_PRODUCT_IMAGES = 15;
+
 function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () => void; storeId: string | null; onSaved: () => void; editProduct?: DbProduct }) {
   const D = useT().dash;
   const isEdit = Boolean(editProduct);
@@ -719,7 +722,12 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
   const [price, setPrice] = useState(editProduct ? String(editProduct.price) : '');
   const [origPrice, setOrigPrice] = useState(editProduct?.original_price ? String(editProduct.original_price) : '');
   const [stock, setStock] = useState(editProduct ? String(editProduct.stock) : '');
-  const [imgFiles, setImgFiles] = useState<{ file: File; preview: string }[]>([]);
+  // existing images (url) + newly picked files (file); order = display order, first = main
+  const [imgFiles, setImgFiles] = useState<{ url?: string; file?: File; preview: string }[]>(() => {
+    const g = editProduct?.gallery_urls?.length ? editProduct.gallery_urls : editProduct?.img_url ? [editProduct.img_url] : [];
+    return g.map((url) => ({ url, preview: url }));
+  });
+  const [limitMsg, setLimitMsg] = useState(false);
   const [description, setDescription] = useState(editProduct?.description ?? '');
   const [freeShipping, setFreeShipping] = useState(editProduct?.free_shipping ?? false);
   const [saving, setSaving] = useState(false);
@@ -728,13 +736,31 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
-    const newItems = files.map(file => ({ file, preview: URL.createObjectURL(file) }));
-    setImgFiles(prev => [...prev, ...newItems]);
+    setImgFiles(prev => {
+      const room = MAX_PRODUCT_IMAGES - prev.length;
+      setLimitMsg(files.length > room);
+      return [...prev, ...files.slice(0, Math.max(0, room)).map(file => ({ file, preview: URL.createObjectURL(file) }))];
+    });
     e.target.value = '';
   }
 
   function removeImg(i: number) {
     setImgFiles(prev => prev.filter((_, idx) => idx !== i));
+    setLimitMsg(false);
+  }
+
+  function makeMain(i: number) {
+    setImgFiles(prev => [prev[i], ...prev.filter((_, idx) => idx !== i)]);
+  }
+
+  function moveImg(i: number, dir: -1 | 1) {
+    setImgFiles(prev => {
+      const j = i + dir;
+      if (j < 0 || j >= prev.length) return prev;
+      const next = [...prev];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
   }
 
   async function uploadImage(file: File): Promise<string | null> {
@@ -753,21 +779,27 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
     if (!name || !price) return;
     setSaving(true); setErr('');
 
-    const urls: string[] = [];
-    for (let i = 0; i < imgFiles.length; i++) {
-      setUploadProgress(D.uploadingImg(i + 1, imgFiles.length));
-      const url = await uploadImage(imgFiles[i].file);
-      if (!url) { setErr(D.imgFail(i + 1)); setSaving(false); return; }
-      urls.push(url);
-    }
+    // upload only the new files (3 at a time, shrunk first); keep existing urls in place
+    const newCount = imgFiles.filter(f => f.file).length;
+    let done = 0, failed = -1;
+    if (newCount) setUploadProgress(D.uploadingImg(0, newCount));
+    const urls = await mapLimit(imgFiles, 3, async (item, i) => {
+      if (item.url) return item.url;
+      const url = await uploadImage(await shrinkImage(item.file!));
+      if (!url && failed < 0) failed = i;
+      setUploadProgress(D.uploadingImg(++done, newCount));
+      return url;
+    });
     setUploadProgress('');
+    if (failed >= 0) { setErr(D.imgFail(failed + 1)); setSaving(false); return; }
+    const gallery = urls.filter(Boolean) as string[];
 
     if (isEdit && editProduct) {
       const ok = await updateProduct(editProduct.id, {
         name, name_ko: nameKo || null, category: category || null,
         price: parseInt(price), original_price: origPrice ? parseInt(origPrice) : null,
         stock: stock ? parseInt(stock) : 0,
-        ...(urls.length > 0 ? { img_url: urls[0], gallery_urls: urls } : {}),
+        img_url: gallery[0] ?? null, gallery_urls: gallery.length > 0 ? gallery : null,
         description: description || null, free_shipping: freeShipping,
       });
       setSaving(false);
@@ -778,7 +810,7 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
         name, name_ko: nameKo || null, category: category || null,
         price: parseInt(price), original_price: origPrice ? parseInt(origPrice) : null,
         stock: stock ? parseInt(stock) : 0,
-        img_url: urls[0] ?? null, gallery_urls: urls.length > 0 ? urls : null,
+        img_url: gallery[0] ?? null, gallery_urls: gallery.length > 0 ? gallery : null,
         description: description || null, free_shipping: freeShipping,
       });
       setSaving(false);
@@ -791,36 +823,39 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
   return (
     <ModalShell title={isEdit ? D.editProduct : D.addProduct} onClose={onClose}>
       <form className="p-6 space-y-4" onSubmit={handleSubmit}>
-        <Field label={D.images(imgFiles.length)}>
-          {isEdit && editProduct?.img_url && imgFiles.length === 0 && (
-            <div className="mb-2 flex gap-2 items-center">
-              <img src={editProduct.img_url} alt="" className="w-16 h-20 object-cover bg-sand" />
-              <p className="text-xs text-stone">{D.currentImg}</p>
-            </div>
-          )}
+        <Field label={`${D.images(imgFiles.length).replace(/\s*\(\d+\)/, '')} (${imgFiles.length}/${MAX_PRODUCT_IMAGES})`}>
           <div className="grid grid-cols-3 gap-2">
             {imgFiles.map((item, i) => (
-              <div key={i} className="relative aspect-square bg-sand overflow-hidden group">
+              <div key={item.preview} className="relative aspect-square bg-sand overflow-hidden">
                 <img src={item.preview} alt="" className="w-full h-full object-cover" />
-                {i === 0 && (
+                {i === 0 ? (
                   <span className="absolute top-1 left-1 bg-gold text-ink text-[9px] px-1.5 py-0.5 font-semibold">{D.main}</span>
+                ) : (
+                  <button type="button" onClick={() => makeMain(i)} className="absolute top-1 left-1 bg-ink/70 text-ivory text-[9px] px-1.5 py-0.5">★ {D.main}</button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => removeImg(i)}
-                  className="absolute top-1 right-1 w-5 h-5 bg-ink/70 text-ivory flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                >
-                  <X size={10} />
+                <button type="button" onClick={() => removeImg(i)} aria-label="remove"
+                  className="absolute top-1 right-1 w-6 h-6 bg-ink/70 text-ivory flex items-center justify-center">
+                  <X size={12} />
                 </button>
+                <div className="absolute bottom-1 inset-x-1 flex justify-between">
+                  <button type="button" onClick={() => moveImg(i, -1)} disabled={i === 0} aria-label="left"
+                    className="w-6 h-6 bg-ink/60 text-ivory text-[12px] disabled:opacity-0">‹</button>
+                  <span className="text-[10px] text-ivory bg-ink/60 px-1 self-center">{i + 1}</span>
+                  <button type="button" onClick={() => moveImg(i, 1)} disabled={i === imgFiles.length - 1} aria-label="right"
+                    className="w-6 h-6 bg-ink/60 text-ivory text-[12px] disabled:opacity-0">›</button>
+                </div>
               </div>
             ))}
-            <label className="aspect-square border-2 border-dashed border-line hover:border-ink cursor-pointer flex flex-col items-center justify-center gap-1 text-stone transition-colors">
-              <Upload size={18} strokeWidth={1.25} />
-              <span className="text-[10px]">{D.add}</span>
-              <input type="file" accept="image/*" multiple onChange={handleFileChange} className="sr-only" />
-            </label>
+            {imgFiles.length < MAX_PRODUCT_IMAGES && (
+              <label className="aspect-square border-2 border-dashed border-line hover:border-ink cursor-pointer flex flex-col items-center justify-center gap-1 text-stone transition-colors">
+                <Upload size={18} strokeWidth={1.25} />
+                <span className="text-[10px]">{D.add}</span>
+                <input type="file" accept="image/*" multiple onChange={handleFileChange} className="sr-only" />
+              </label>
+            )}
           </div>
           <p className="text-[10px] text-mute mt-1">{D.imgHint}</p>
+          {limitMsg && <p className="text-[11px] text-live mt-1">{D.imgMax(MAX_PRODUCT_IMAGES)}</p>}
         </Field>
         <div className="grid grid-cols-2 gap-4">
           <Field label={D.nameMn}><input required value={name} onChange={e => setName(e.target.value)} placeholder="20번 백조패딩" className={inputCls} /></Field>

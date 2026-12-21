@@ -28,8 +28,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     title,
     description: desc,
     alternates: { canonical: `/live/${id}` },
-    openGraph: { type: 'video.other', url: `/live/${id}`, title, description: desc, images: img ? [{ url: img }] : undefined },
-    twitter: { card: 'summary_large_image', title, description: desc, images: img ? [img] : undefined },
+    openGraph: { type: 'video.other', url: `/live/${id}`, title, description: desc, images: [{ url: img || '/opengraph-image' }] },
+    twitter: { card: 'summary_large_image', title, description: desc, images: [img || '/opengraph-image'] },
   };
 }
 

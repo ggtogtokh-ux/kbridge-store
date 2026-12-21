@@ -13,8 +13,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     title: `${st.name} — KBridge.Store`,
     description: desc,
     alternates: { canonical: `/stores/${id}` },
-    openGraph: { type: 'profile', url: `/stores/${id}`, title: st.name, description: desc, images: img ? [{ url: img }] : undefined },
-    twitter: { card: 'summary_large_image', title: st.name, description: desc, images: img ? [img] : undefined },
+    openGraph: { type: 'profile', url: `/stores/${id}`, title: st.name, description: desc, images: [{ url: img || '/opengraph-image' }] },
+    twitter: { card: 'summary_large_image', title: st.name, description: desc, images: [img || '/opengraph-image'] },
   };
 }
 

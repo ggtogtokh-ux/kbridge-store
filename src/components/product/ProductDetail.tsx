@@ -64,17 +64,48 @@ export default function ProductDetail({ product: p }: { product: Product }) {
       </div>
 
       <div className="container-lux mt-8 grid lg:grid-cols-[1.25fr_1fr] gap-10 lg:gap-20">
-        {/* gallery */}
-        <div className="grid grid-cols-[64px_1fr] md:grid-cols-[80px_1fr] gap-4">
-          <div className="flex flex-col gap-3">
-            {p.gallery.map((g, i) => (
-              <button key={g} onClick={() => setImg(i)} className={`aspect-[3/4] bg-sand overflow-hidden border ${i === img ? 'border-ink' : 'border-transparent opacity-70 hover:opacity-100'}`}>
-                <img src={g} alt="" className="w-full h-full object-cover" />
-              </button>
-            ))}
+        {/* gallery — phones: swipe carousel with counter; desktop: scrollable thumbnails + main image */}
+        <div>
+          <div className="md:hidden -mx-5 relative">
+            <div
+              className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar"
+              onScroll={(e) => { const el = e.currentTarget; setImg(Math.round(el.scrollLeft / el.clientWidth)); }}
+            >
+              {p.gallery.map((g, i) => (
+                <div key={g + i} className="w-full shrink-0 snap-center aspect-[4/5] bg-sand">
+                  <img src={g} alt={i === 0 ? p.name : ''} loading={i < 2 ? 'eager' : 'lazy'} className="w-full h-full object-cover" />
+                </div>
+              ))}
+            </div>
+            {p.gallery.length > 1 && (
+              <span className="absolute bottom-3 right-3 bg-ink/60 text-ivory text-[11px] tabular-nums px-2 py-0.5 rounded-full">
+                {img + 1} / {p.gallery.length}
+              </span>
+            )}
           </div>
-          <div className="aspect-[4/5] bg-sand overflow-hidden">
-            <img src={p.gallery[img]} alt={p.name} className="w-full h-full object-cover fade-up" key={img} />
+
+          <div className="hidden md:grid grid-cols-[80px_1fr] gap-4">
+            <div className="relative">
+              <div className="absolute inset-0 flex flex-col gap-3 overflow-y-auto no-scrollbar">
+                {p.gallery.map((g, i) => (
+                  <button key={g + i} onClick={() => setImg(i)} className={`shrink-0 aspect-[3/4] bg-sand overflow-hidden border ${i === img ? 'border-ink' : 'border-transparent opacity-70 hover:opacity-100'}`}>
+                    <img src={g} alt="" loading="lazy" className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="relative aspect-[4/5] bg-sand overflow-hidden group">
+              <img src={p.gallery[img]} alt={p.name} className="w-full h-full object-cover fade-up" key={img} />
+              {p.gallery.length > 1 && (
+                <>
+                  <button onClick={() => setImg((img - 1 + p.gallery.length) % p.gallery.length)} aria-label="prev"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-ivory/80 text-ink text-xl opacity-0 group-hover:opacity-100 transition-opacity">‹</button>
+                  <button onClick={() => setImg((img + 1) % p.gallery.length)} aria-label="next"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-ivory/80 text-ink text-xl opacity-0 group-hover:opacity-100 transition-opacity">›</button>
+                  <span className="absolute bottom-3 right-3 bg-ink/60 text-ivory text-[11px] tabular-nums px-2 py-0.5 rounded-full">{img + 1} / {p.gallery.length}</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
