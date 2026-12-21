@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Video, VideoOff, SwitchCamera, X, Eye, Link2, Check, AlertCircle, RefreshCw, Send } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, SwitchCamera, X, Eye, Link2, Check, AlertCircle, RefreshCw, Send, Save, EyeOff, Trash2, Play } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useT } from '@/lib/tx';
+import { LiveRecorder, tusUpload } from '@/lib/liveRecorder';
 import { getIceServers } from '@/lib/iceServers';
 import { supabase } from '@/lib/auth';
 
@@ -79,6 +80,14 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
   const { user } = useAuth();
   const x = useT();
   const S = x.studio;
+  const R = x.rec;
+  const recRef = useRef<LiveRecorder | null>(null);
+  const [recBytes, setRecBytes] = useState(0);
+  const [endPhase, setEndPhase] = useState<null | 'ask' | 'uploading' | 'failed' | 'done'>(null);
+  const [uploadPct, setUploadPct] = useState(0);
+  const [endErr, setEndErr] = useState('');
+  const [savedReplay, setSavedReplay] = useState(false);
+  const blobRef = useRef<Blob | null>(null);
   const hostName = user?.name ?? 'Host';
 
   /* ── camera ── */
@@ -279,6 +288,24 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
     return () => clearInterval(id);
   }, [status, sessionId]);
 
+  /* ── recording (browser side; Cloudflare doesn't record WebRTC lives) ── */
+  useEffect(() => {
+    if (status !== 'live' || !videoRef.current) return;
+    if (!recRef.current) recRef.current = new LiveRecorder();
+    const rec = recRef.current;
+    if (!rec.active) rec.start(videoRef.current, streamRef.current?.getAudioTracks()[0] ?? null, false);
+    const id = setInterval(() => setRecBytes(rec.bytes), 5000);
+    return () => clearInterval(id);
+  }, [status]);
+
+  // don't let the tab close while a recording is being saved
+  useEffect(() => {
+    if (endPhase !== 'uploading') return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [endPhase]);
+
   /* ── timer ── */
   useEffect(() => {
     if (status !== 'live') return;
@@ -351,11 +378,69 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
-  function end() {
-    if (status === 'live' && !confirm(S.endConfirm)) return;
+  async function authHeaders(): Promise<Record<string, string>> {
+    const token = supabase ? (await supabase.auth.getSession()).data.session?.access_token : undefined;
+    return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  }
+
+  async function endOnServer(action: 'save' | 'discard' | 'delete') {
+    if (!sessionId) return;
+    await fetch('/api/live/end', { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ sessionId, action }) }).catch(() => {});
+  }
+
+  function close() {
     cleanup();
     setStatus('idle');
     onEnd?.();
+  }
+
+  function end() {
+    // never went on air → just remove the empty session
+    if (!startedAt && status !== 'live') {
+      recRef.current?.discard();
+      endOnServer('delete');
+      close();
+      return;
+    }
+    setEndErr('');
+    setEndPhase('ask');
+  }
+
+  async function uploadAndSave() {
+    const blob = blobRef.current;
+    if (!blob || !sessionId) { await endOnServer('save'); setEndPhase('done'); return; }
+    setEndPhase('uploading'); setUploadPct(0); setEndErr('');
+    try {
+      const res = await fetch('/api/live/recording', {
+        method: 'POST', headers: await authHeaders(),
+        body: JSON.stringify({ sessionId, size: blob.size, title }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.uploadUrl) throw new Error(j.error ?? `HTTP ${res.status}`);
+      await tusUpload(j.uploadUrl, blob, (p) => setUploadPct(Math.round(p * 100)));
+      await endOnServer('save');
+      blobRef.current = null;
+      setSavedReplay(true);
+      setEndPhase('done');
+    } catch (e) {
+      setEndErr(e instanceof Error ? e.message : String(e));
+      setEndPhase('failed');
+    }
+  }
+
+  async function finish(action: 'save' | 'discard' | 'delete') {
+    if (action === 'delete' && !confirm(R.delConfirm)) return;
+    // stop broadcasting first so viewers see the end immediately
+    closePeer();
+    setStatus('idle');
+    if (action === 'save') {
+      blobRef.current = recRef.current ? await recRef.current.stop() : null;
+      await uploadAndSave();
+      return;
+    }
+    recRef.current?.discard();
+    await endOnServer(action);
+    close();
   }
 
   // lock page scroll while the studio is open
@@ -406,6 +491,11 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
                 <span className="w-1.5 h-1.5 rounded-full bg-ivory animate-pulse" /> LIVE
               </span>
               <span className="bg-black/40 backdrop-blur-md rounded px-2 py-1 text-[12px] tabular-nums">{clock}</span>
+              {recBytes > 0 && (
+                <span className="flex items-center gap-1 bg-black/40 backdrop-blur-md rounded px-2 py-1 text-[11px] tabular-nums">
+                  <span className="w-1.5 h-1.5 rounded-full bg-live" /> {R.recording} {R.size((recBytes / 1048576).toFixed(0))}
+                </span>
+              )}
               <span className="flex items-center gap-1 bg-black/40 backdrop-blur-md rounded px-2 py-1 text-[12px] tabular-nums">
                 <Eye size={13} /> {viewers}
               </span>
@@ -539,6 +629,59 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
             </p>
           )}
         </div>
+
+        {endPhase && (
+          <div className="absolute inset-0 z-20 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center">
+            <div className="w-full sm:max-w-sm bg-ivory text-ink rounded-t-2xl sm:rounded-2xl p-5 pb-[max(env(safe-area-inset-bottom),20px)] fade-up">
+              {endPhase === 'ask' && (
+                <>
+                  <p className="text-[18px] font-bold">{R.endTitle}</p>
+                  <p className="text-[13px] text-stone mt-1 mb-4">{R.endSub}</p>
+                  {!LiveRecorder.supported() && <p className="text-[12px] text-amber-700 mb-3">{R.noRec}</p>}
+                  <div className="space-y-2">
+                    <button onClick={() => finish('save')} className="w-full flex items-center gap-3 rounded-xl bg-ink text-ivory p-3.5 text-left">
+                      <Save size={20} className="shrink-0" />
+                      <span><span className="block text-[15px] font-semibold">{R.save}</span><span className="block text-[12px] text-ivory/65">{R.saveSub}</span></span>
+                    </button>
+                    <button onClick={() => finish('discard')} className="w-full flex items-center gap-3 rounded-xl border border-line p-3.5 text-left">
+                      <EyeOff size={20} className="shrink-0 text-stone" />
+                      <span><span className="block text-[15px] font-semibold">{R.discard}</span><span className="block text-[12px] text-stone">{R.discardSub}</span></span>
+                    </button>
+                    <button onClick={() => finish('delete')} className="w-full flex items-center gap-3 rounded-xl border border-live/40 p-3.5 text-left text-live">
+                      <Trash2 size={20} className="shrink-0" />
+                      <span><span className="block text-[15px] font-semibold">{R.del}</span><span className="block text-[12px] text-live/70">{R.delSub}</span></span>
+                    </button>
+                    <button onClick={() => setEndPhase(null)} className="w-full h-11 flex items-center justify-center gap-2 text-[14px] text-stone">
+                      <Play size={15} /> {R.back}
+                    </button>
+                  </div>
+                </>
+              )}
+              {endPhase === 'uploading' && (
+                <div className="py-4 text-center">
+                  <p className="text-[16px] font-semibold">{R.uploading(uploadPct)}</p>
+                  <div className="mt-4 h-2 rounded-full bg-sand overflow-hidden"><div className="h-full bg-live transition-all" style={{ width: `${uploadPct}%` }} /></div>
+                  <p className="text-[12px] text-stone mt-3">{R.uploadKeep}</p>
+                </div>
+              )}
+              {endPhase === 'failed' && (
+                <div className="py-2 text-center space-y-3">
+                  <p className="text-[16px] font-semibold text-live">{R.uploadFail}</p>
+                  {endErr && <p className="text-[12px] text-stone break-words">{endErr}</p>}
+                  <button onClick={uploadAndSave} className="w-full h-12 rounded-xl bg-ink text-ivory text-[14px] font-semibold">{R.retry}</button>
+                  <button onClick={async () => { blobRef.current = null; await endOnServer('discard'); close(); }} className="w-full h-11 text-[13px] text-stone underline underline-offset-4">{R.skip}</button>
+                </div>
+              )}
+              {endPhase === 'done' && (
+                <div className="py-4 text-center space-y-3">
+                  <p className="text-[18px] font-bold">{R.done}</p>
+                  {savedReplay && <p className="text-[13px] text-stone">{R.doneSaved}</p>}
+                  <button onClick={close} className="w-full h-12 rounded-xl bg-ink text-ivory text-[14px] font-semibold">OK</button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {showObs && rtmpsKey && (
           <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+120px)] bg-black/80 backdrop-blur-md rounded-xl p-4 text-xs space-y-2">

@@ -24,9 +24,12 @@ export function mapLiveRow(row: Record<string, unknown>): LiveSession {
   const streamUrl = (row.stream_url as string) ?? undefined;
   const cfInputId = row.cf_input_id as string | undefined;
   const isWebRtc = /\/webRTC\/play/i.test(streamUrl ?? '');
-  const img = cfInputId && !isWebRtc
-    ? `https://videodelivery.net/${cfInputId}/thumbnails/thumbnail.jpg`
-    : (streamUrl && ytThumbnail(streamUrl)) || (row.cover_image as string) || DEFAULT_IMG;
+  const recordingUid = row.recording_uid as string | undefined;
+  const img = (row.cover_image as string)
+    || (recordingUid ? `https://videodelivery.net/${recordingUid}/thumbnails/thumbnail.jpg?time=10s&height=640` : '')
+    || (streamUrl && ytThumbnail(streamUrl))
+    || (cfInputId && !isWebRtc ? `https://videodelivery.net/${cfInputId}/thumbnails/thumbnail.jpg` : '')
+    || DEFAULT_IMG;
   let status = (row.status as LiveSession['status']) ?? 'live';
   if (status === 'live' && row.created_at && Date.now() - new Date(row.created_at as string).getTime() > STALE_LIVE_MS) {
     status = 'replay';
@@ -45,6 +48,8 @@ export function mapLiveRow(row: Record<string, unknown>): LiveSession {
     host: (row.host_name as string) || 'KBridge',
     hostAvatar: letterAvatar((row.host_name as string) || 'KBridge'),
     storeId: (row.store_id as string) ?? undefined,
+    // a public replay needs a playable (non-WebRTC) video and must not be hidden by the seller
+    hasReplay: row.replay_visible !== false && !!streamUrl && !isWebRtc,
     viewers: (row.viewer_count as number) ?? 0,
     img,
     status,

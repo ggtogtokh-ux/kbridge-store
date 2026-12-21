@@ -146,6 +146,18 @@ const mn = {
     empty: 'Оруулаагүй', hint: 'Захиалга хийхэд энэ мэдээлэл автоматаар бөглөгдөнө.', remember: 'Энэ мэдээллийг дараагийн захиалгад хадгалах',
     fromProfile: 'Хадгалсан мэдээллээс бөглөсөн', reorder: 'Дахин авах',
   },
+  home: {
+    liveNow: 'Одоо лайв', search: 'Бараа, брэнд хайх', sortNew: 'Шинэ', sortLow: 'Хямд', sortHigh: 'Үнэтэй',
+  },
+  rec: {
+    endTitle: 'Лайвыг дуусгах уу?', endSub: 'Бичлэгийг хадгалбал "Дахин үзэх" хэсэгт харагдаж, хүмүүс дараа нь үзэж захиалга өгч чадна.',
+    save: 'Дуусгаад хадгалах', saveSub: 'Дахин үзэх болгон нийтэлнэ', discard: 'Хадгалахгүй', discardSub: 'Бичлэг нийтлэхгүй, захиалгын түүх үлдэнэ',
+    del: 'Лайвыг устгах', delSub: 'Бүх мэдээлэл устна', delConfirm: 'Лайвыг бүрмөсөн устгах уу? Буцаах боломжгүй.', back: 'Лайвыг үргэлжлүүлэх',
+    uploading: (p: number) => `Бичлэг хадгалж байна… ${p}%`, uploadKeep: 'Хуудсаа хаалгүй түр хүлээнэ үү', uploadFail: 'Бичлэг хадгалж чадсангүй',
+    retry: 'Дахин оролдох', skip: 'Бичлэггүй дуусгах', done: 'Лайв дууслаа ✓', doneSaved: 'Бичлэг боловсруулагдаж байна — хэдэн минутын дараа "Дахин үзэх"-д гарна.',
+    noRec: 'Энэ төхөөрөмж бичлэг хийх боломжгүй — зөвхөн лайв дууснa.', recording: 'REC', size: (mb: string) => `${mb} MB`,
+    visible: 'Нийтэд харагдана', hidden: 'Нуусан', show: 'Нийтлэх', hide: 'Нуух', replayOk: 'Бичлэгтэй', noReplay: 'Бичлэггүй',
+  },
   notFound: { title: 'Хуудас олдсонгүй', sub: 'Та хайж буй хуудас устгагдсан, нэр нь өөрчлөгдсөн эсвэл байхгүй байна.' },
 };
 
@@ -291,6 +303,18 @@ const ko: X = {
     empty: '미입력', hint: '주문 시 이 정보가 자동으로 입력됩니다.', remember: '다음 주문을 위해 이 정보 저장',
     fromProfile: '저장된 정보로 입력됨', reorder: '재구매',
   },
+  home: {
+    liveNow: '지금 라이브', search: '상품, 브랜드 검색', sortNew: '최신순', sortLow: '낮은가격', sortHigh: '높은가격',
+  },
+  rec: {
+    endTitle: '라이브를 종료할까요?', endSub: '녹화를 저장하면 "다시보기"에 표시되어 나중에도 시청하고 주문할 수 있습니다.',
+    save: '종료하고 저장', saveSub: '다시보기로 공개', discard: '저장 안 함', discardSub: '녹화는 공개되지 않고 주문 기록은 유지됩니다',
+    del: '라이브 삭제', delSub: '모든 정보가 삭제됩니다', delConfirm: '라이브를 완전히 삭제할까요? 되돌릴 수 없습니다.', back: '라이브 계속하기',
+    uploading: (p) => `녹화 저장 중… ${p}%`, uploadKeep: '페이지를 닫지 말고 잠시 기다려 주세요', uploadFail: '녹화를 저장하지 못했습니다',
+    retry: '다시 시도', skip: '녹화 없이 종료', done: '라이브 종료 ✓', doneSaved: '녹화를 처리 중입니다 — 몇 분 후 "다시보기"에 표시됩니다.',
+    noRec: '이 기기는 녹화를 지원하지 않습니다 — 라이브만 종료됩니다.', recording: 'REC', size: (mb) => `${mb} MB`,
+    visible: '공개', hidden: '비공개', show: '공개하기', hide: '숨기기', replayOk: '녹화 있음', noReplay: '녹화 없음',
+  },
   notFound: { title: '페이지를 찾을 수 없습니다', sub: '찾으시는 페이지가 삭제되었거나 주소가 변경되었습니다.' },
 };
 
@@ -433,6 +457,18 @@ const en: X = {
     name: 'Name', phone: 'Phone number', address: 'Delivery address', addressPh: 'District, khoroo, building, entrance, apt.',
     empty: 'Not set', hint: 'Used to fill in your orders automatically.', remember: 'Save these details for next time',
     fromProfile: 'Filled from your saved details', reorder: 'Buy again',
+  },
+  home: {
+    liveNow: 'Live now', search: 'Search products, brands', sortNew: 'Newest', sortLow: 'Price ↑', sortHigh: 'Price ↓',
+  },
+  rec: {
+    endTitle: 'End this live?', endSub: 'Save the recording to show it under "Replays" so people can watch and order later.',
+    save: 'End & save', saveSub: 'Publish as a replay', discard: "Don't save", discardSub: 'Recording not published; order history is kept',
+    del: 'Delete live', delSub: 'Everything is removed', delConfirm: 'Delete this live permanently? This cannot be undone.', back: 'Keep streaming',
+    uploading: (p) => `Saving recording… ${p}%`, uploadKeep: "Please keep this page open", uploadFail: 'Could not save the recording',
+    retry: 'Try again', skip: 'End without recording', done: 'Live ended ✓', doneSaved: 'The recording is processing — it appears under "Replays" in a few minutes.',
+    noRec: "This device can't record — the live will just end.", recording: 'REC', size: (mb) => `${mb} MB`,
+    visible: 'Public', hidden: 'Hidden', show: 'Publish', hide: 'Hide', replayOk: 'Recorded', noReplay: 'No recording',
   },
   notFound: { title: 'Page not found', sub: "The page you're looking for was removed, renamed or doesn't exist." },
 };

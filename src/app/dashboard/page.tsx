@@ -46,7 +46,7 @@ export default function DashboardPage() {
   const [modal, setModal] = useState<'store' | 'product' | 'live' | null>(null);
   const [editingProduct, setEditingProduct] = useState<DbProduct | null>(null);
   const [editingStore, setEditingStore] = useState<Store | null>(null);
-  type DbSession = { id: string; title: string; created_at: string; stream_url: string; status: string; ended_at: string | null };
+  type DbSession = { id: string; title: string; created_at: string; stream_url: string; status: string; ended_at: string | null; recording_uid?: string | null; replay_visible?: boolean | null };
   const [dbSessions, setDbSessions] = useState<DbSession[]>([]);
   const [myStore, setMyStore] = useState<Store | null>(null);
   const [myProducts, setMyProducts] = useState<DbProduct[]>([]);
@@ -60,7 +60,7 @@ export default function DashboardPage() {
     if (!supabase || !user) return;
     let q = supabase
       .from('live_sessions')
-      .select('id, title, created_at, stream_url, status, ended_at, store_id')
+      .select('*')
       .order('created_at', { ascending: false })
       .limit(30);
     if (user.role !== 'admin') {
@@ -128,7 +128,8 @@ export default function DashboardPage() {
   async function deleteSession(id: string) {
     if (!supabase) return;
     if (!dbSessions.some((x) => x.id === id)) return; // never touch lives outside this dashboard's scope
-    await supabase.from('live_sessions').delete().eq('id', id);
+    const res = await fetch('/api/live/end', { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ sessionId: id, action: 'delete' }) }).catch(() => null);
+    if (!res?.ok) await supabase.from('live_sessions').delete().eq('id', id);
     setDbSessions((prev) => prev.filter((s) => s.id !== id));
   }
 
@@ -449,10 +450,17 @@ export default function DashboardPage() {
                           <div className="flex-1 min-w-0">
                             <p className="text-sm truncate">{s.title || t.noTitle}</p>
                             <p className="text-xs text-stone mt-0.5">{new Date(s.created_at).toLocaleString('mn-MN')} · {isLive ? 'LIVE' : s.status}</p>
-                            {s.stream_url ? (
-                              <p className="text-xs text-emerald-600 mt-0.5 truncate">✓ {s.stream_url}</p>
+                            {isLive ? (
+                              s.stream_url
+                                ? <p className="text-xs text-emerald-600 mt-0.5 truncate">✓ {s.stream_url}</p>
+                                : <p className="text-xs text-live mt-0.5">⚠ {t.noStreamUrl}</p>
                             ) : (
-                              <p className="text-xs text-live mt-0.5">⚠ {t.noStreamUrl}</p>
+                              <p className="text-xs mt-0.5 flex items-center gap-2">
+                                <span className={s.recording_uid || (s.stream_url && !/webRTC/i.test(s.stream_url)) ? 'text-emerald-700' : 'text-stone'}>
+                                  {s.recording_uid || (s.stream_url && !/webRTC/i.test(s.stream_url)) ? `● ${x.rec.replayOk}` : x.rec.noReplay}
+                                </span>
+                                <span className="text-stone">· {s.replay_visible === false ? x.rec.hidden : x.rec.visible}</span>
+                              </p>
                             )}
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
@@ -465,6 +473,19 @@ export default function DashboardPage() {
                                 className="btn btn-ink h-8 px-3 text-xs flex items-center gap-1.5"
                               >
                                 <Square size={11} /> {t.endLive}
+                              </button>
+                            )}
+                            {!isLive && (
+                              <button
+                                onClick={async () => {
+                                  if (!supabase) return;
+                                  const next = s.replay_visible === false;
+                                  await supabase.from('live_sessions').update({ replay_visible: next }).eq('id', s.id);
+                                  setDbSessions((prev) => prev.map((v) => (v.id === s.id ? { ...v, replay_visible: next } : v)));
+                                }}
+                                className="h-8 px-3 rounded-full border border-line text-[11.5px]"
+                              >
+                                {s.replay_visible === false ? x.rec.show : x.rec.hide}
                               </button>
                             )}
                             <button
@@ -948,7 +969,7 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
         watchUrl={watchUrl}
         rtmpsUrl={rtmpsUrl}
         rtmpsKey={rtmpsKey}
-        onEnd={handleEnd}
+        onEnd={() => { onStart(); onClose(); }} // the studio already ended/saved/deleted the live on the server
       />
     );
   }

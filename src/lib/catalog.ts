@@ -53,6 +53,7 @@ export type LiveSession = {
   livePrices?: Record<string, number>; // live_products.live_price
   streamUrl?: string; // WHEP / HLS / YouTube URL
   storeId?: string;  // host store (for follow)
+  hasReplay?: boolean; // ended live with a saved recording that is public
 };
 
 export const lives: LiveSession[] = [];

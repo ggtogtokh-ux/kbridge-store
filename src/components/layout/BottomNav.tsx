@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Home, PlayCircle, ShoppingBag, ShoppingCart, User } from 'lucide-react';
+import { PlayCircle, ShoppingBag, ShoppingCart, User } from 'lucide-react';
 import { useCart } from '@/lib/cart';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
@@ -36,6 +36,7 @@ export default function BottomNav() {
   if (/^\/live\/[^/]+/.test(pathname)) return null;
 
   const is = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
+  const shopActive = pathname === '/' || pathname.startsWith('/shop') || pathname.startsWith('/stores');
   const tab = (active: boolean) =>
     `flex-1 flex flex-col items-center justify-center gap-0.5 h-full text-[10.5px] transition-colors ${active ? 'text-ivory font-semibold' : 'text-ivory/55'}`;
 
@@ -46,9 +47,9 @@ export default function BottomNav() {
       aria-label="Main"
     >
       <div className="flex items-stretch h-[58px]">
-        <Link href="/" className={tab(is('/'))}>
-          <Home size={22} strokeWidth={is('/') ? 2.2 : 1.6} />
-          {l.home}
+        <Link href="/" className={tab(shopActive)}>
+          <ShoppingBag size={22} strokeWidth={shopActive ? 2.2 : 1.6} />
+          {l.shop}
         </Link>
         <Link href="/live" className={tab(is('/live'))}>
           <span className="relative">
@@ -56,10 +57,6 @@ export default function BottomNav() {
             {onAir > 0 && <span className="absolute -top-0.5 -right-1 w-2.5 h-2.5 rounded-full bg-live ring-2 ring-ink animate-pulse" />}
           </span>
           {l.live}
-        </Link>
-        <Link href="/shop" className={tab(is('/shop'))}>
-          <ShoppingBag size={22} strokeWidth={is('/shop') ? 2.2 : 1.6} />
-          {l.shop}
         </Link>
         <button onClick={() => setOpen(true)} className={tab(false)} aria-label={l.cart}>
           <span className="relative">

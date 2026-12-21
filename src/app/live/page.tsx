@@ -42,7 +42,7 @@ export default function LivePage() {
   }, []);
 
   const now = lives.filter((l) => l.status === 'live' && l.streamUrl);
-  const replays = lives.filter((l) => l.status === 'replay').slice(0, 12);
+  const replays = lives.filter((l) => l.status === 'replay' && l.hasReplay).slice(0, 12);
 
   return (
     <div className="bg-[#111] text-ivory min-h-screen pb-16">
