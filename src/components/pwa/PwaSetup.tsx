@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { useAuth } from '@/lib/auth';
+import { forgetWishlist, syncWishlist } from '@/lib/wishlist';
 import { captureInstallPrompt, syncPush } from '@/lib/push';
 
 let captured = false;
@@ -13,9 +14,12 @@ export default function PwaSetup() {
   useEffect(() => {
     if (!captured) { captured = true; captureInstallPrompt(); }
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('[sw]', e));
+    window.addEventListener('kb-signout', forgetWishlist);
+    return () => window.removeEventListener('kb-signout', forgetWishlist);
   }, []);
 
-  useEffect(() => { if (user) syncPush().catch(() => {}); }, [user]);
+  const uid = user?.id;
+  useEffect(() => { if (uid) { syncPush().catch(() => {}); syncWishlist(uid).catch(() => {}); } }, [uid]);
 
   return null;
 }

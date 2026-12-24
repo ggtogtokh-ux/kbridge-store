@@ -151,15 +151,15 @@ export default function StoreSettingsPage() {
           </button>
           <input ref={coverRef} type="file" accept="image/*" hidden onChange={(e) => { onPick('cover', e.target.files?.[0]); e.target.value = ''; }} />
 
-          <div className="px-5 pb-5 -mt-10 flex items-end gap-4">
-            <button type="button" onClick={() => logoRef.current?.click()} className="relative shrink-0">
+          <div className="px-5 pb-5 flex items-start gap-4">
+            <button type="button" onClick={() => logoRef.current?.click()} className="relative shrink-0 -mt-10">
               <img src={logo} alt="" className="w-20 h-20 rounded-full object-cover ring-4 ring-paper bg-sand" />
               <span className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-ink text-ivory flex items-center justify-center ring-2 ring-paper">
                 {busy === 'logo' ? <span className="w-3 h-3 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" /> : <Camera size={14} />}
               </span>
             </button>
             <input ref={logoRef} type="file" accept="image/*" hidden onChange={(e) => { onPick('logo', e.target.files?.[0]); e.target.value = ''; }} />
-            <div className="min-w-0 pb-1">
+            <div className="min-w-0 pt-2">
               <p className="text-[18px] font-bold truncate">{form.name || T.name.replace(' *', '')}</p>
               <p className="text-[12.5px] text-stone">{pick(categories.find((c) => c.key === form.category)?.label ?? form.category)}</p>
             </div>

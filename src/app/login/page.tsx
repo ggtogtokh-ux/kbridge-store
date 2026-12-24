@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
+import OpenOutside from '@/components/ui/OpenOutside';
 import Logo from '@/components/ui/Logo';
 import { useT } from '@/lib/tx';
 import { fmtPrice } from '@/lib/catalog';
@@ -14,7 +15,8 @@ function LoginContent() {
   const { user, loading, signInWithGoogle } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const from = searchParams.get('from') ?? '/account';
+  const rawFrom = searchParams.get('from') ?? '/account';
+  const from = rawFrom.startsWith('/') && !rawFrom.startsWith('//') ? rawFrom : '/account'; // only our own pages
   const [emailSent, setEmailSent] = useState(false);
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
@@ -48,9 +50,9 @@ function LoginContent() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-ivory pt-[var(--nav-h)]">
+    <main className="min-h-[80vh] flex items-start sm:items-center justify-center bg-ivory pt-8 pb-14 sm:pt-0">
       <div className="w-full max-w-sm px-6">
-        <div className="flex justify-center mb-14 text-ink">
+        <div className="flex justify-center mb-8 sm:mb-14 text-ink">
           <Logo size={32} />
         </div>
 
@@ -67,6 +69,7 @@ function LoginContent() {
           🎁 {x.coupon.loginPromo(fmtPrice(WELCOME_COUPON_AMOUNT))}
         </div>
 
+        <OpenOutside />
         <button
           onClick={signInWithGoogle}
           className="w-full flex items-center justify-center gap-3 border border-line hover:border-ink transition-colors px-6 text-sm font-medium"
@@ -97,6 +100,7 @@ function LoginContent() {
               <label className="eyebrow block mb-2">{L.email}</label>
               <input
                 type="email"
+                autoComplete="email"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 placeholder="ta@example.com"

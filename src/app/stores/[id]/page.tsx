@@ -28,8 +28,8 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
   useEffect(() => {
     if (!id || !supabase) return;
     supabase.from('stores').select('*').eq('id', id).maybeSingle().then(({ data }) => setStore((data as Store) ?? null));
-    fetchAllProducts(200).then((data) => {
-      setProducts(data.filter((p) => p.store_id === id).map((p) => dbToProduct(p, p.store_name ? { brand: p.store_name } : undefined)));
+    fetchAllProducts(3000, id).then((data) => {
+      setProducts(data.map((p) => dbToProduct(p, p.store_name ? { brand: p.store_name } : undefined)));
     });
     fetchLiveNow().then((l) => setLive(l.find((s) => s.storeId === id) ?? null));
   }, [id]);
@@ -61,20 +61,20 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
 
       <div className="max-w-5xl mx-auto px-4 md:px-8">
         {/* header */}
-        <div className="-mt-12 flex items-end gap-4">
-          <span className="relative shrink-0">
+        <div className="flex items-start gap-3 md:gap-4">
+          <span className="relative shrink-0 -mt-12">
             <img src={logo} alt="" className={`w-24 h-24 rounded-full object-cover ring-4 ring-ivory bg-sand ${live ? 'outline outline-2 outline-live outline-offset-2' : ''}`} />
             {live && <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 bg-live text-ivory text-[9px] font-bold px-1.5 rounded-sm">LIVE</span>}
           </span>
-          <div className="flex-1 min-w-0 pb-1">
-            <h1 className="text-[22px] md:text-[28px] font-bold truncate">{name}</h1>
+          <div className="flex-1 min-w-0 pt-3">
+            <h1 className="text-[20px] md:text-[28px] font-bold leading-tight line-clamp-2">{name}</h1>
             <p className="text-[13px] text-stone">
               {x.store.followers(follow.count)} · {x.common.items(products?.length ?? 0)}
             </p>
           </div>
           <button
             onClick={follow.toggle}
-            className={`shrink-0 mb-1 h-10 px-5 rounded-full text-[14px] font-semibold transition-colors ${follow.following ? 'border border-line bg-paper' : 'bg-live text-ivory'}`}
+            className={`shrink-0 mt-3 h-10 px-5 rounded-full text-[14px] font-semibold transition-colors ${follow.following ? 'border border-line bg-paper' : 'bg-live text-ivory'}`}
           >
             {follow.following ? x.live.following : x.live.follow}
           </button>

@@ -11,15 +11,13 @@ import { supabase } from '@/lib/auth';
 
 type Status = 'idle' | 'connecting' | 'live' | 'error';
 type Facing = 'user' | 'environment';
-type ChatMsg = { id: number; user: string; text: string; kind?: string };
+type ChatMsg = { id: number; key?: string; user: string; text: string; kind?: string };
 
 type Props = {
   whipUrl: string;
   sessionId?: string;
   title?: string;
   watchUrl?: string;
-  rtmpsUrl?: string;
-  rtmpsKey?: string;
   /** Called when the broadcaster ends the live (after confirmation) */
   onEnd?: () => void;
 };
@@ -53,7 +51,7 @@ export function beep() {
 }
 
 /** Full-screen, Instagram/TikTok-style broadcaster studio (WHIP → Cloudflare Stream). */
-export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, rtmpsUrl, rtmpsKey, onEnd }: Props) {
+export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, onEnd }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -72,7 +70,6 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
   const [viewers, setViewers] = useState(0);
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [copied, setCopied] = useState(false);
-  const [showObs, setShowObs] = useState(false);
   const [fit, setFit] = useState<'cover' | 'contain'>('cover');
   const [zoom, setZoom] = useState<{ min: number; max: number; value: number } | null>(null);
   const [reply, setReply] = useState('');
@@ -322,17 +319,18 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
     if (!supabase || !sessionId) return;
     const sb = supabase;
     sb.from('live_chat_messages')
-      .select('user_name, text, kind')
+      .select('id, user_name, text, kind')
       .eq('live_id', sessionId)
-      .order('created_at', { ascending: true })
+      .neq('kind', 'hidden')
+      .order('created_at', { ascending: false })
       .limit(50)
       .then(({ data }) => {
-        if (data?.length) setMsgs(data.map((r) => ({ id: msgId.current++, user: r.user_name as string, text: r.text as string, kind: r.kind as string })));
+        if (data?.length) setMsgs(data.reverse().map((r) => ({ id: msgId.current++, key: r.id as string, user: r.user_name as string, text: r.text as string, kind: r.kind as string })));
       });
     const ch = sb
       .channel(`live-room-${sessionId}`, { config: { broadcast: { self: false } } })
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
-        setMsgs((m) => [...m.slice(-60), { id: msgId.current++, user: payload.userName as string, text: payload.text as string, kind: payload.kind as string | undefined }]);
+        setMsgs((m) => [...m.slice(-60), { id: msgId.current++, user: payload.userName as string, key: payload.key as string | undefined, text: String(payload.text ?? '').slice(0, 300) }]);
       })
       .on('broadcast', { event: 'activity' }, ({ payload }) => {
         const kind = payload.kind === 'order' ? 'order' : 'cart';
@@ -354,9 +352,15 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
     const text = reply.trim();
     if (!text || !sessionId) return;
     setReply('');
-    setMsgs((m) => [...m.slice(-60), { id: msgId.current++, user: hostName, text, kind: 'host' }]);
-    channelRef.current?.send({ type: 'broadcast', event: 'chat', payload: { userName: hostName, text, kind: 'host' } });
-    supabase?.from('live_chat_messages').insert({ live_id: sessionId, user_name: hostName, user_key: user?.id ?? 'host', text, kind: 'host' });
+    const key = crypto.randomUUID();
+    setMsgs((m) => [...m.slice(-60), { id: msgId.current++, key, user: hostName, text, kind: 'host' }]);
+    // viewers get it from the database, which checks that this really is the store
+    supabase?.from('live_chat_messages').insert({ id: key, live_id: sessionId, user_name: hostName, user_key: user?.id ?? 'host', text, kind: 'host' })
+      .then(({ error }) => { if (error) { console.warn('[reply]', error.message); setMsgs((m) => m.filter((v) => v.key !== key)); setReply(text); } });
+  }
+  function hideMsg(m: ChatMsg) {
+    if (!supabase || !m.key) return;
+    supabase.rpc('hide_chat', { p_id: m.key }).then(({ error }) => { if (error) console.warn('[hide]', error.message); else setMsgs((l) => l.filter((v) => v.key !== m.key)); });
   }
   function replyTo(name: string) {
     setReply(`@${name} `);
@@ -544,6 +548,7 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
                 ) : m.kind === 'cart' ? (
                   <p className="inline-block bg-black/45 backdrop-blur-sm rounded-2xl px-3 py-1.5 text-[13px]">🛒 {x.live.addedCart(m.user)}</p>
                 ) : (
+                  <span className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => m.kind !== 'host' && replyTo(m.user)}
@@ -551,6 +556,8 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
                   >
                     <span className={`font-semibold mr-1.5 ${m.kind === 'host' ? 'text-ivory' : 'text-ivory/70'}`}>{m.kind === 'host' ? `${m.user} · Host` : m.user}</span>{m.text}
                   </button>
+                  {m.key && <button type="button" onClick={() => hideMsg(m)} aria-label={x.inbox.hide} className="shrink-0 w-8 h-8 rounded-full bg-black/35 text-ivory/80 flex items-center justify-center"><X size={14} /></button>}
+                  </span>
                 )}
               </div>
             ))}
@@ -617,9 +624,7 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
             <button onClick={flipCamera} className={`${ctrl} bg-black/40`} aria-label="Flip camera">
               <SwitchCamera size={20} />
             </button>
-            {rtmpsKey ? (
-              <button onClick={() => setShowObs((v) => !v)} className={`${ctrl} bg-black/40 text-[10px] font-bold`} aria-label="OBS">OBS</button>
-            ) : <span className="w-12" />}
+            <span className="w-12" />
           </div>
           {status !== 'live' && (
             <p className="text-center text-[11.5px] text-ivory/60 mt-3">
@@ -681,13 +686,6 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
           </div>
         )}
 
-        {showObs && rtmpsKey && (
-          <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+120px)] bg-black/80 backdrop-blur-md rounded-xl p-4 text-xs space-y-2">
-            <p className="font-semibold">{S.obs}</p>
-            <div><p className="text-ivory/50 mb-0.5">Server</p><code className="break-all">{rtmpsUrl}</code></div>
-            <div><p className="text-ivory/50 mb-0.5">Stream Key</p><code className="break-all">{rtmpsKey}</code></div>
-          </div>
-        )}
       </div>
     </div>
   );

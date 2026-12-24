@@ -32,6 +32,7 @@ export type Product = {
   colors?: string[];
   stock: number;
   freeShipping?: boolean;
+  keywords?: string; // lower-case search text
   storeId?: string;
 };
 
@@ -67,7 +68,7 @@ export const liveFor = (productId: string) =>
   lives.find((l) => l.status === 'live' && l.productIds.includes(productId));
 
 export function fmtPrice(n: number) {
-  return `${n.toLocaleString('en-US').replace(/,/g, ' ')}₮`;
+  return `${n.toLocaleString('en-US').replace(/,/g, '\u00a0')}₮`;
 }
 
 export function fmtViewers(n: number) {

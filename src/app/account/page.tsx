@@ -7,7 +7,7 @@ import {
   Package, Heart, LogOut, Store, ChevronRight, Clock, CheckCircle2, Truck, Home as HomeIcon,
   MapPin, HelpCircle, ShieldCheck, Globe, PlayCircle, XCircle,
 } from 'lucide-react';
-import { useAuth } from '@/lib/auth';
+import { supabase, useAuth } from '@/lib/auth';
 import { fmtPrice, type LiveSession, type Product } from '@/lib/catalog';
 import { fetchUserOrders, fetchProductsByIds, type DbOrder } from '@/lib/db';
 import { dbToProduct } from '@/lib/productUtils';
@@ -23,7 +23,9 @@ import { authedPost } from '@/lib/push';
 import { InstallCard, PushCard } from '@/components/pwa/AppCards';
 import TrackingLine from '@/components/ui/TrackingLine';
 import ReturnButton from '@/components/account/ReturnButton';
+import { useBackClose } from '@/lib/useBackClose';
 import { optionText } from '@/lib/order';
+import { thumbOf } from '@/lib/img';
 import ReviewButton from '@/components/product/ReviewButton';
 
 const STATUS_TONE: Record<string, string> = {
@@ -50,7 +52,9 @@ export default function AccountPage() {
   const [tab, setTab] = useState<Tab>('orders');
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const { coupons } = useCoupons();
-  const [payFor, setPayFor] = useState<string | null>(null);
+  const [payFor, setPayFor] = useState<string[] | null>(null);
+  const closePay = useBackClose(!!payFor, () => setPayFor(null));
+  const [cancelling, setCancelling] = useState('');
 
   useEffect(() => {
     if (!loading && !user) router.replace('/login?from=/account');
@@ -69,7 +73,7 @@ export default function AccountPage() {
       const ids = [...new Set(data.map((o) => o.product_id).filter(Boolean))] as string[];
       if (ids.length) {
         const prods = await fetchProductsByIds(ids);
-        setOrderImgs(Object.fromEntries(prods.map((p) => [p.id, p.img_url ?? ''])));
+        setOrderImgs(Object.fromEntries(prods.map((p) => [p.id, thumbOf(p.img_url ?? '')])));
       }
     });
   }, [user]);
@@ -95,6 +99,17 @@ export default function AccountPage() {
     return c;
   }, [orders]);
 
+  // ordered together (one transaction → same time) and still waiting for payment: pay with one QR
+  const waiting = (o: DbOrder) => o.payment_status !== 'paid' && o.status !== 'cancelled';
+  const together = (o: DbOrder) => orders.filter((y) => y.created_at === o.created_at && waiting(y));
+  async function cancelUnpaid(o: DbOrder) {
+    if (!supabase || !confirm(x.inbox.cancelAsk(o.product_name ?? ''))) return;
+    setCancelling(o.id);
+    const { data, error } = await supabase.rpc('cancel_unpaid', { p_orders: [o.id] });
+    setCancelling('');
+    if (error || !data) { alert(x.ret.fail); return; }
+    setOrders((os) => os.map((y) => (y.id === o.id ? { ...y, status: 'cancelled' } : y)));
+  }
   const shownOrders = statusFilter ? orders.filter((o) => o.status === statusFilter) : orders;
 
   if (loading || !user) {
@@ -310,7 +325,10 @@ export default function AccountPage() {
                         {o.payment_status === 'paid' ? (
                           <span className="text-[11px] text-emerald-700">{x.pay.paidBadge}</span>
                         ) : o.status !== 'cancelled' ? (
-                          <button onClick={() => setPayFor(o.id)} className="mt-1 h-7 px-3 rounded-full bg-live text-ivory text-[11.5px] font-semibold">{x.pay.payNow}</button>
+                          <span className="flex flex-col items-end gap-1 mt-1">
+                            <button onClick={() => setPayFor(together(o).map((y) => y.id))} className="h-8 px-3 rounded-full bg-live text-ivory text-[12px] font-semibold">{together(o).length > 1 ? x.inbox.payAll(together(o).length) : x.pay.payNow}</button>
+                            {o.status === 'pending' && <button onClick={() => cancelUnpaid(o)} disabled={cancelling === o.id} className="text-[11.5px] text-stone underline underline-offset-2 py-1">{x.inbox.cancel}</button>}
+                          </span>
                         ) : null}
                       </div>
                     </li>
@@ -364,16 +382,16 @@ export default function AccountPage() {
 
         {payFor && (
           <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center">
-            <div className="absolute inset-0 bg-ink/50" onClick={() => setPayFor(null)} />
+            <div className="absolute inset-0 bg-ink/50" onClick={closePay} />
             <div className="relative bg-paper w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 max-h-[92vh] overflow-y-auto">
               <div className="flex items-center justify-between mb-3">
                 <p className="text-[15px] font-bold">{x.pay.title}</p>
-                <button onClick={() => setPayFor(null)} className="text-stone text-[13px]">{x.common.close}</button>
+                <button onClick={closePay} className="text-stone text-[13px]">{x.common.close}</button>
               </div>
               <QPayPay
-                orderIds={[payFor]}
+                orderIds={payFor}
                 onPaid={() => {
-                  setOrders((os) => os.map((o) => (o.id === payFor ? { ...o, payment_status: 'paid', status: o.status === 'pending' ? 'confirmed' : o.status } : o)));
+                  setOrders((os) => os.map((o) => (payFor.includes(o.id) ? { ...o, payment_status: 'paid', status: o.status === 'pending' ? 'confirmed' : o.status } : o)));
                   setTimeout(() => setPayFor(null), 1500);
                 }}
               />

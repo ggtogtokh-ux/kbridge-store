@@ -4,6 +4,7 @@ import './globals.css';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import CartDrawer from '@/components/layout/CartDrawer';
+import OfflineBar from '@/components/layout/OfflineBar';
 import BottomNav from '@/components/layout/BottomNav';
 import OrderNotifier from '@/components/layout/OrderNotifier';
 import PwaSetup from '@/components/pwa/PwaSetup';
@@ -68,6 +69,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <CartDrawer />
               <BottomNav />
               <OrderNotifier />
+              <OfflineBar />
               <PwaSetup />
             </CartProvider>
           </AuthProvider>

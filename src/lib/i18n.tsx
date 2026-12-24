@@ -65,7 +65,7 @@ const mn = {
   },
   pdp: {
     desc: 'Тайлбар', shipping: 'Хүргэлт', returns: 'Буцаалт',
-    shippingText: 'Улаанбаатар хотод 24 цагийн дотор, орон нутагт 2–4 хоногт хүргэнэ. 200 000₮-өөс дээш захиалгад хүргэлт үнэгүй.',
+    shippingText: 'Улаанбаатар хотод 24 цагийн дотор, орон нутагт 2–4 хоногт хүргэнэ.',
     returnsText: 'Хүлээн авснаас хойш 7 хоногийн дотор шошго, сав баглаа бүрэн тохиолдолд буцаах боломжтой.',
     liveNow: 'Одоо лайвд', watching: (n: string) => `${n} үзэж байна`, livePriceNote: 'Лайвын үнэ нэвтрүүлэг дуустал хүчинтэй.',
     size: 'Хэмжээ', sizeChart: 'Хэмжээний хүснэгт', add: 'Сагсанд нэмэх',
@@ -191,7 +191,7 @@ const ko: Dict = {
   },
   pdp: {
     desc: '상품 설명', shipping: '배송', returns: '반품',
-    shippingText: '울란바토르는 24시간 이내, 지방은 2–4일 내 배송됩니다. 200,000₮ 이상 주문 시 무료 배송.',
+    shippingText: '울란바토르는 24시간 이내, 지방은 2–4일 내 배송됩니다.',
     returnsText: '수령 후 7일 이내, 택과 포장이 온전한 경우 반품 가능합니다.',
     liveNow: '지금 라이브 중', watching: (n) => `${n}명 시청 중`, livePriceNote: '라이브 특가는 방송 종료 시까지 적용됩니다.',
     size: '사이즈', sizeChart: '사이즈 가이드', add: '장바구니 담기',
@@ -315,7 +315,7 @@ const en: Dict = {
   },
   pdp: {
     desc: 'Description', shipping: 'Shipping', returns: 'Returns',
-    shippingText: 'Delivered within 24 hours in Ulaanbaatar and in 2–4 days elsewhere in Mongolia. Free shipping on orders over 200,000₮.',
+    shippingText: 'Delivered within 24 hours in Ulaanbaatar and in 2–4 days elsewhere in Mongolia.',
     returnsText: 'Returns accepted within 7 days of delivery with tags and packaging intact.',
     liveNow: 'Live now', watching: (n) => `${n} watching`, livePriceNote: 'Live price applies until the show ends.',
     size: 'Size', sizeChart: 'Size guide', add: 'Add to bag',

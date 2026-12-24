@@ -8,7 +8,7 @@ import LiveRoom from '@/components/live/LiveRoom';
 import LiveFeed from '@/components/live/LiveFeed';
 import ReplayRoom from '@/components/live/ReplayRoom';
 import { supabase } from '@/lib/auth';
-import { mapLiveRow, withHosts } from '@/lib/liveSessions';
+import { mapLiveRow, pulse, withHosts } from '@/lib/liveSessions';
 
 /** Phones / small tablets get the full-screen vertical feed. */
 function useIsPhone() {
@@ -66,6 +66,19 @@ export default function LiveClient({ id }: { id: string }) {
     });
   }, [id]);
 
+  // prepared but no picture yet: look every 10 seconds, then switch to the live by itself
+  const waiting = live?.status === 'upcoming' && !!live.streamUrl;
+  useEffect(() => {
+    if (!waiting || !supabase) return;
+    const sb = supabase;
+    const t = setInterval(async () => {
+      await pulse();
+      const { data } = await sb.from('live_sessions').select('*').eq('id', id).maybeSingle();
+      if (data && data.status !== 'upcoming') { const [s] = await withHosts([mapLiveRow(data)]); setLive(s); }
+    }, 10e3);
+    return () => clearInterval(t);
+  }, [waiting, id]);
+
   if (!live) {
     return (
       <main className="min-h-screen flex items-center justify-center bg-ink">
@@ -75,8 +88,8 @@ export default function LiveClient({ id }: { id: string }) {
   }
 
   if (live.status === 'replay') return <ReplayRoom live={live} items={items} />;
-  if (isPhone) return <LiveFeed initial={live} initialItems={items} />;
+  if (isPhone) return <LiveFeed key={live.status} initial={live} initialItems={items} />;
 
   const others = lives.filter((l) => l.status === 'live' && l.id !== id);
-  return <LiveRoom live={live} items={items} others={others} />;
+  return <LiveRoom key={live.status} live={live} items={items} others={others} />;
 }

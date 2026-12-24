@@ -19,11 +19,11 @@ export default function NewPage() {
     if (!supabase) { setDbProducts([]); return; }
     supabase
       .from('products')
-      .select('*')
+      .select('*, stores(name)')
       .order('created_at', { ascending: false })
       .limit(20)
       .then(({ data }) => {
-        setDbProducts(data ? (data as DbProduct[]).map(p => dbToProduct(p, { isNew: true })) : []);
+        setDbProducts(data ? (data as unknown as (DbProduct & { stores?: { name: string } | null })[]).map(p => dbToProduct({ ...p, store_name: p.stores?.name }, { isNew: true })) : []);
       });
   }, []);
 
@@ -38,16 +38,16 @@ export default function NewPage() {
   const [hero, ...rest] = items ?? [];
 
   return (
-    <div className="container-lux pt-14 md:pt-20 pb-32">
-      <header className="mb-14 md:mb-20 max-w-3xl">
+    <div className="container-lux pt-6 md:pt-20 pb-32">
+      <header className="mb-6 md:mb-20 max-w-3xl">
         <span className="eyebrow">{t.eyebrow}</span>
-        <h1 className="display text-[56px] md:text-[96px] mt-3">{t.titleA}<em className="italic">{t.titleEm}</em></h1>
+        <h1 className="display text-[34px] md:text-[96px] mt-2 md:mt-3">{t.titleA}<em className="italic">{t.titleEm}</em></h1>
       </header>
 
       {!items ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 md:gap-x-6 gap-y-12 md:gap-y-16">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3 md:gap-x-6 gap-y-8 md:gap-y-16">
           {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className={`animate-pulse ${i === 0 ? 'col-span-2 row-span-2' : ''}`}>
+            <div key={i} className={`animate-pulse ${i === 0 ? 'md:col-span-2 md:row-span-2' : ''}`}>
               <div className="aspect-[3/4] bg-sand" />
               <div className="mt-3 h-3 bg-sand w-1/2" />
               <div className="mt-2 h-4 bg-sand w-3/4" />
@@ -57,9 +57,9 @@ export default function NewPage() {
       ) : items.length === 0 ? (
         <p className="display text-3xl text-stone py-24 text-center">{x.common.noNew}</p>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 md:gap-x-6 gap-y-12 md:gap-y-16">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3 md:gap-x-6 gap-y-8 md:gap-y-16">
           {hero && (
-            <div className="col-span-2 row-span-2">
+            <div className="md:col-span-2 md:row-span-2">
               <ProductCard p={hero} showNew />
             </div>
           )}

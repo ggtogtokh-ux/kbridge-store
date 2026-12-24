@@ -97,10 +97,10 @@ export async function fetchStoreProducts(storeId: string): Promise<DbProduct[]> 
   return (data as DbProduct[]) ?? [];
 }
 
-export async function fetchProductsByIds(ids: string[]): Promise<DbProduct[]> {
+export async function fetchProductsByIds(ids: string[]): Promise<(DbProduct & { store_name?: string })[]> {
   if (!supabase || !ids.length) return [];
-  const { data } = await supabase.from('products').select('*').in('id', ids);
-  return (data as DbProduct[]) ?? [];
+  const { data } = await supabase.from('products').select('*, stores(name)').in('id', ids);
+  return ((data ?? []) as (DbProduct & { stores?: { name: string } | null })[]).map((p) => ({ ...p, store_name: p.stores?.name }));
 }
 
 export async function fetchProductsByCategory(category: string, limit = 8): Promise<DbProduct[]> {
@@ -115,21 +115,42 @@ export async function fetchLatestProducts(limit = 8): Promise<DbProduct[]> {
   return (data as DbProduct[]) ?? [];
 }
 
-export async function fetchAllProducts(limit = 200): Promise<(DbProduct & { store_name?: string })[]> {
+type Page<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
+/** The API returns at most 1000 rows at once: read page after page. */
+let readFailed = false;
+/** True when the last product feed could not be loaded (no connection), as opposed to being empty. */
+export const feedFailed = () => readFailed;
+async function readAll<T>(page: (from: number, to: number) => Page<T>, max = 20000): Promise<T[]> {
+  const out: T[] = [];
+  while (out.length < max) {
+    const size = Math.min(1000, max - out.length);
+    const { data, error } = await page(out.length, out.length + size - 1);
+    if (error) { console.error('[readAll]', error.message); readFailed = true; break; }
+    out.push(...(data ?? []));
+    if ((data ?? []).length < size) break;
+  }
+  return out;
+}
+
+type ListedProduct = DbProduct & { store_name?: string };
+let feedCache: ListedProduct[] | null = null;
+/** The last loaded feed, so coming back from a product shows the list at once, at the same place. */
+export const cachedProducts = () => feedCache;
+
+/** Products of open stores, newest first (optionally one store's only). */
+export async function fetchAllProducts(limit = 3000, storeId?: string): Promise<(DbProduct & { store_name?: string })[]> {
   if (!supabase) return [];
-  const { data } = await supabase
-    .from('products')
-    .select('*, stores(name, is_active)')
-    .order('created_at', { ascending: false })
-    .limit(limit);
-  if (!data) return [];
+  const sb = supabase;
+  readFailed = false;
+  const data = await readAll<DbProduct & { stores?: { name: string; is_active?: boolean | null } }>((from, to) => {
+    let q = sb.from('products').select('*, stores(name, is_active)').order('created_at', { ascending: false }).order('id').range(from, to);
+    if (storeId) q = q.eq('store_id', storeId);
+    return q;
+  }, limit);
   // hide products of stores the seller switched to "closed"
-  return (data as (DbProduct & { stores?: { name: string; is_active?: boolean | null } })[])
-    .filter(p => p.stores?.is_active !== false)
-    .map(p => ({
-    ...p,
-    store_name: p.stores?.name,
-  }));
+  const list = data.filter((p) => p.stores?.is_active !== false).map((p) => ({ ...p, store_name: p.stores?.name }));
+  if (!storeId && list.length) feedCache = list;
+  return list;
 }
 
 export async function insertProduct(p: Omit<DbProduct, 'id' | 'created_at'>): Promise<DbProduct | null> {
@@ -172,23 +193,19 @@ function mergeProductName(o: Record<string, unknown>): DbOrder {
   };
 }
 
+type Row = Record<string, unknown>;
+
 export async function fetchStoreOrders(storeId: string): Promise<DbOrder[]> {
   if (!supabase) return [];
-  const { data: products } = await supabase.from('products').select('id').eq('store_id', storeId);
-  const ids = (products ?? []).map((p: { id: string }) => p.id);
-  let query = supabase
-    .from('orders')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(100);
-  if (ids.length > 0) {
-    query = query.or(`store_id.eq.${storeId},product_id.in.(${ids.join(',')})`);
-  } else {
-    query = query.eq('store_id', storeId);
-  }
-  const { data, error } = await query;
-  if (error) console.error('[fetchStoreOrders]', error);
-  return withProductNames(((data ?? []) as Record<string, unknown>[]).map(mergeProductName));
+  const sb = supabase;
+  const [rows, products] = await Promise.all([
+    readAll<Row>((from, to) => sb.from('orders').select('*').eq('store_id', storeId).order('created_at', { ascending: false }).order('id').range(from, to)),
+    readAll<{ id: string }>((from, to) => sb.from('products').select('id').eq('store_id', storeId).order('id').range(from, to)),
+  ]);
+  // very old orders have no store_id: find them through the product (in small groups, long URLs fail)
+  const groups = Array.from({ length: Math.ceil(products.length / 80) }, (_, i) => products.slice(i * 80, i * 80 + 80).map((p) => p.id));
+  const old = (await Promise.all(groups.map((ids) => sb.from('orders').select('*').is('store_id', null).in('product_id', ids)))).flatMap((r) => (r.data ?? []) as Row[]);
+  return withProductNames([...rows, ...old].map(mergeProductName).sort((a, b) => b.created_at.localeCompare(a.created_at)));
 }
 
 export async function fetchUserOrders(userId: string): Promise<DbOrder[]> {
@@ -205,13 +222,9 @@ export async function fetchUserOrders(userId: string): Promise<DbOrder[]> {
 
 export async function fetchAllOrders(): Promise<DbOrder[]> {
   if (!supabase) return [];
-  const { data, error } = await supabase
-    .from('orders')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(200);
-  if (error) console.error('[fetchAllOrders]', error);
-  return withProductNames(((data ?? []) as Record<string, unknown>[]).map(mergeProductName));
+  const sb = supabase;
+  const rows = await readAll<Row>((from, to) => sb.from('orders').select('*').order('created_at', { ascending: false }).order('id').range(from, to));
+  return withProductNames(rows.map(mergeProductName));
 }
 
 export async function updateOrderStatus(id: string, status: DbOrder['status']): Promise<void> {

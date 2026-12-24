@@ -86,6 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
+    window.dispatchEvent(new Event('kb-signout'));
     setUser(null);
   }, []);
 

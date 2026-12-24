@@ -21,7 +21,7 @@ import SignupPromo from '@/components/ui/SignupPromo';
 import QPayPay from '@/components/ui/QPayPay';
 import { useMyProfile, rememberCheckout } from '@/lib/profile';
 
-type Msg = { id: number; user: string; text: string; kind?: 'order' | 'host' };
+type Msg = { id: number; key?: string; user: string; text: string; kind?: 'order' | 'host' };
 
 type RoomProps = {
   live: LiveSession;
@@ -51,7 +51,8 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
   const title = pick(live.title);
   const who = (u: string) => (u === '__me__' ? t.you : u);
   const msgText = (m: Msg) => (m.text === '__welcome__' ? t.welcome : m.kind === 'order' ? t.ordered(m.text) : m.text);
-  const isLive = live.status === 'live';
+  const [over, setOver] = useState(false); // the seller ended it while we were watching
+  const isLive = live.status === 'live' && !over;
 
   const [pinned, setPinned] = useState(0);
   const [viewers, setViewers] = useState(live.viewers);
@@ -80,6 +81,8 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
   const chatRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const idRef = useRef(100);
+  const pinRef = useRef(0);
+  const hostPinned = useRef(false); // the seller chose a product → stop rotating
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const channelRef = useRef<any>(null);
   const anonKey = useRef(`anon_${Math.random().toString(36).slice(2, 8)}`);
@@ -110,7 +113,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
   useEffect(() => {
     if (!isLive) return;
     const timer = setInterval(() => setSecs((s) => (s > 0 ? s - 1 : 0)), 1000);
-    const rotate = items.length > 1 ? setInterval(() => setPinned((i) => (i + 1) % items.length), 30000) : undefined;
+    const rotate = items.length > 1 ? setInterval(() => { if (!hostPinned.current) setPinned((i) => (i + 1) % items.length); }, 30000) : undefined;
     return () => { clearInterval(timer); if (rotate) clearInterval(rotate); };
   }, [isLive, items.length]);
 
@@ -120,21 +123,23 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
 
     const presenceKey = user?.id ?? anonKey.current;
 
-    // Load historical messages from DB (for users joining mid-stream)
+    // Latest messages, for people who join in the middle of a live
     supabase
       .from('live_chat_messages')
       .select('*')
       .eq('live_id', live.id)
-      .order('created_at', { ascending: true })
+      .neq('kind', 'hidden')
+      .order('created_at', { ascending: false })
       .limit(80)
       .then(({ data }) => {
         if (!data || data.length === 0) return;
-        setMsgs(data.map((row: { user_key: string; user_name: string; text: string; kind?: string }) => ({
-          id: idRef.current++,
+        const old = [...data].reverse().map((row: { id: string; user_key: string; user_name: string; text: string; kind?: string }) => ({
+          id: idRef.current++, key: row.id,
           user: row.user_key === presenceKey ? '__me__' : row.user_name,
           text: row.text,
-          kind: (row.kind === 'order' || row.kind === 'host') ? row.kind as 'order' | 'host' : undefined,
-        })));
+          kind: row.kind === 'host' ? 'host' as const : undefined,
+        }));
+        setMsgs((prev) => [...old, ...prev.filter((m) => !m.key || !old.some((o) => o.key === m.key))]);
       });
 
     // Load initial pinned state from DB
@@ -145,6 +150,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
       .maybeSingle()
       .then(({ data }) => {
         if (data?.pinned_message) setPinnedChat(data.pinned_message as { text: string; userName: string });
+        if (data) pinRef.current = data.pinned_product_index ?? 0;
         if (typeof data?.pinned_product_index === 'number' && data.pinned_product_index >= 0 && data.pinned_product_index < items.length) {
           setPinned(data.pinned_product_index);
         }
@@ -161,12 +167,22 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
         setMsgs((prev) => [...prev, {
           id: idRef.current++,
           user: payload.userName as string,
-          text: payload.text as string,
-          kind: payload.kind === 'host' || payload.kind === 'order' ? payload.kind : undefined,
+          key: payload.key as string | undefined,
+          text: String(payload.text ?? '').slice(0, 300),
         }]);
       })
-      .on('broadcast', { event: 'pin' }, ({ payload }) => {
-        setPinnedChat(payload.msg ? { text: payload.msg.text as string, userName: payload.msg.userName as string } : null);
+      // The seller's words, pins and deletions come from the database only: a visitor can't fake them
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'live_chat_messages', filter: `live_id=eq.${live.id}` }, ({ new: r }) => {
+        if (r.kind === 'host') setMsgs((prev) => (prev.some((m) => m.key === r.id) ? prev : [...prev, { id: idRef.current++, key: r.id, user: r.user_name, text: r.text, kind: 'host' }]));
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'live_chat_messages', filter: `live_id=eq.${live.id}` }, ({ new: r }) => {
+        if (r.kind === 'hidden') setMsgs((prev) => prev.filter((m) => m.key !== r.id));
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'live_sessions', filter: `id=eq.${live.id}` }, ({ new: r }) => {
+        setPinnedChat((r.pinned_message as { text: string; userName: string } | null) ?? null);
+        if (r.status && r.status !== 'live') setOver(true);
+        const idx = (r.pinned_product_index as number | null) ?? 0;
+        if (idx !== pinRef.current) { pinRef.current = idx; hostPinned.current = true; if (idx >= 0 && idx < items.length) setPinned(idx); }
       })
       .on('broadcast', { event: 'activity' }, ({ payload }) => {
         pushActivity(payload.kind === 'order' ? 'order' : 'cart', String(payload.name ?? '**'));
@@ -174,10 +190,6 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
       .on('broadcast', { event: 'like' }, () => {
         setLikes((n) => n + 1);
         floatHeart();
-      })
-      .on('broadcast', { event: 'pinned-product' }, ({ payload }) => {
-        const idx = payload.index as number;
-        if (idx >= 0 && idx < items.length) setPinned(idx);
       })
       .on('presence', { event: 'sync' }, () => {
         setViewers(Object.keys(ch.presenceState()).length);
@@ -197,37 +209,39 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: 'smooth' });
   }, [msgs]);
 
+  // a Supabase query only runs once it is awaited / then-ed
+  const save = (q?: PromiseLike<{ error: { message: string } | null }>) => { q?.then(({ error }) => { if (error) console.warn('[live]', error.message); }); };
   const send = async () => {
     const text = draft.trim();
     if (!text) return;
     const id = idRef.current++;
-    setMsgs((prev) => [...prev, { id, user: '__me__', text }]);
+    const key = crypto.randomUUID();
+    setMsgs((prev) => [...prev, { id, key, user: '__me__', text }]);
     setDraft('');
     const presenceKey = user?.id ?? anonKey.current;
     // Broadcast for real-time delivery
     channelRef.current?.send({
       type: 'broadcast',
       event: 'chat',
-      payload: { userName: user?.name ?? x.live.guest, text },
+      payload: { key, userName: user?.name ?? x.live.guest, text },
     });
     // DB insert for persistence (new viewers loading the page will see it)
-    supabase?.from('live_chat_messages').insert({
+    save(supabase?.from('live_chat_messages').insert({
+      id: key,
       live_id: live.id,
       user_name: user?.name ?? x.live.guest,
       user_key: presenceKey,
       text,
-    });
+    }));
   };
   const pinMsg = async (msg: Msg) => {
     const pinData = { text: msg.text, userName: msg.user === '__me__' ? (user?.name ?? x.live.guest) : msg.user };
     setPinnedChat(pinData);
-    channelRef.current?.send({ type: 'broadcast', event: 'pin', payload: { msg: pinData } });
-    supabase?.from('live_sessions').update({ pinned_message: pinData }).eq('id', live.id);
+    save(supabase?.from('live_sessions').update({ pinned_message: pinData }).eq('id', live.id));
   };
   const unpinMsg = async () => {
     setPinnedChat(null);
-    channelRef.current?.send({ type: 'broadcast', event: 'pin', payload: { msg: null } });
-    supabase?.from('live_sessions').update({ pinned_message: null }).eq('id', live.id);
+    save(supabase?.from('live_sessions').update({ pinned_message: null }).eq('id', live.id));
   };
 
   const heart = () => {
@@ -264,8 +278,8 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
 
   const pinProduct = async (idx: number) => {
     setPinned(idx);
-    channelRef.current?.send({ type: 'broadcast', event: 'pinned-product', payload: { index: idx } });
-    supabase?.from('live_sessions').update({ pinned_product_index: idx }).eq('id', live.id);
+    hostPinned.current = true; pinRef.current = idx;
+    save(supabase?.from('live_sessions').update({ pinned_product_index: idx }).eq('id', live.id));
   };
 
   const buy = (item: Product) => {
@@ -517,7 +531,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
       <div ref={containerRef} className="relative h-full w-full bg-black text-ivory overflow-hidden select-none">
         {/* video */}
         <div className="absolute inset-0" onDoubleClick={isLive ? heart : undefined}>
-          <VideoPlayer src={live.streamUrl} poster={live.img} isLive={isLive} externalMuted={muted} />
+          <VideoPlayer src={over || live.status === 'upcoming' ? undefined : live.streamUrl} poster={live.img} isLive={isLive} externalMuted={muted} />
         </div>
         <div className="absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-black/55 to-transparent pointer-events-none" />
         <div className="absolute inset-x-0 bottom-0 h-[60%] bg-gradient-to-t from-black/75 via-black/25 to-transparent pointer-events-none" />
@@ -588,6 +602,19 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
             <button onClick={() => setReminded(true)} className="mt-8 h-11 px-6 rounded-full bg-ivory text-ink text-sm flex items-center gap-2">
               <Bell size={14} /> {reminded ? t.reminderOn : t.remindMe}
             </button>
+          </div>
+        )}
+        {live.status === 'upcoming' && !sched && (
+          <div className="absolute inset-0 bg-ink flex flex-col items-center justify-center gap-3 text-ivory text-center px-8">
+            <span className="w-8 h-8 border-2 border-ivory/20 border-t-ivory rounded-full animate-spin" />
+            <p className="text-[18px] font-bold">{x.multi.soon}</p>
+            <p className="text-[13.5px] text-ivory/70">{x.multi.soonSub}</p>
+          </div>
+        )}
+        {over && (
+          <div className="absolute inset-0 bg-ink/80 flex flex-col items-center justify-center gap-4 text-ivory px-8 text-center">
+            <p className="text-[20px] font-bold">{x.live.ended}</p>
+            <button onClick={() => router.push('/live')} className="h-11 px-6 rounded-full bg-ivory text-ink text-[14px] font-semibold">{t.all}</button>
           </div>
         )}
         {live.status === 'replay' && !live.streamUrl && (
@@ -812,7 +839,20 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
       <div className="grid gap-6 lg:gap-8 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,440px)_minmax(0,1fr)_340px]">
         {/* ───── STREAM ───── */}
         <div ref={containerRef} className="relative aspect-[9/16] max-h-[calc(100svh-var(--nav-h)-var(--bar-h))] w-full mx-auto bg-ink overflow-hidden [&:fullscreen]:max-h-screen [&:fullscreen]:aspect-auto [&:fullscreen]:h-screen">
-          <VideoPlayer src={live.streamUrl} poster={live.img} isLive={isLive} externalMuted={muted} />
+          <VideoPlayer src={over || live.status === 'upcoming' ? undefined : live.streamUrl} poster={live.img} isLive={isLive} externalMuted={muted} />
+          {live.status === 'upcoming' && !sched && (
+          <div className="absolute inset-0 bg-ink flex flex-col items-center justify-center gap-3 text-ivory text-center px-8">
+            <span className="w-8 h-8 border-2 border-ivory/20 border-t-ivory rounded-full animate-spin" />
+            <p className="text-[18px] font-bold">{x.multi.soon}</p>
+            <p className="text-[13.5px] text-ivory/70">{x.multi.soonSub}</p>
+          </div>
+        )}
+        {over && (
+          <div className="absolute inset-0 bg-ink/80 flex flex-col items-center justify-center gap-4 text-ivory px-8 text-center">
+            <p className="text-[20px] font-bold">{x.live.ended}</p>
+            <button onClick={() => router.push('/live')} className="h-11 px-6 rounded-full bg-ivory text-ink text-[14px] font-semibold">{t.all}</button>
+          </div>
+        )}
           <div className="absolute inset-0 bg-gradient-to-b from-ink/50 via-transparent to-ink/80 pointer-events-none" />
 
           {/* top bar */}

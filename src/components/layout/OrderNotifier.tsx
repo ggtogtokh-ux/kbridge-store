@@ -21,29 +21,32 @@ export default function OrderNotifier() {
   const tx = useT();
   const N = tx.notify;
   const aRef = useRef(tx.apply);
+  const mRef = useRef(tx.more);
+  const seen = useRef(new Set<string>());
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nRef = useRef(N);
-  useEffect(() => { nRef.current = N; aRef.current = tx.apply; });
+  useEffect(() => { nRef.current = N; aRef.current = tx.apply; mRef.current = tx.more; });
   const isSeller = user?.role === 'seller' || user?.role === 'admin';
 
   useEffect(() => {
     if (!supabase || !user || !isSeller) return;
     const sb = supabase;
-    const ch = sb
-      .channel(`orders-notify-${user.id}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, ({ new: o }) => {
-        const order = o as { id: string; product_name?: string | null; total?: number; unit_price?: number; customer_name?: string | null; quantity?: number };
+    type Ev = { id: string; product_name?: string | null; total?: number; unit_price?: number; customer_name?: string | null; quantity?: number; payment_status?: string | null; paid_at?: string | null };
+    /** Quiet note when an order is placed; sound + system alert once the money has arrived. */
+    const onOrder = (order: Ev, paid: boolean) => {
         const t = nRef.current;
-        const title = t.newOrder;
+        const title = paid ? mRef.current.paid : mRef.current.waiting;
+        const key = `${order.id}${paid ? ':paid' : ''}`;
         const body = t.body(
           `${order.product_name ?? ''}${order.quantity && order.quantity > 1 ? ` ×${order.quantity}` : ''}`,
           fmtPrice(order.total ?? order.unit_price ?? 0),
           order.customer_name ?? t.customer,
         );
-        setToasts((a) => [...a.slice(-2), { id: order.id, title, body }]);
-        setTimeout(() => setToasts((a) => a.filter((x) => x.id !== order.id)), 9000);
-        beep();
+        setToasts((a) => [...a.filter((x) => x.id !== order.id).slice(-2), { id: key, title, body }]);
+        setTimeout(() => setToasts((a) => a.filter((x) => x.id !== key)), 9000);
         window.dispatchEvent(new CustomEvent('kb-new-order', { detail: order }));
+        if (!paid) return;
+        beep();
         try {
           if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
             const n = new Notification(title, { body, icon: '/icon.svg', tag: `order-${order.id}` });
@@ -56,6 +59,15 @@ export default function OrderNotifier() {
           const m = document.title.match(/^\((\d+)\) /);
           document.title = `(${(m ? Number(m[1]) : 0) + 1}) ${base}`;
         }
+    };
+    const ch = sb
+      .channel(`orders-notify-${user.id}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, ({ new: o }) => onOrder(o as Ev, false))
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders' }, ({ new: n }) => {
+        const o = n as Ev;
+        if (o.payment_status !== 'paid' || !o.paid_at || Date.now() - Date.parse(o.paid_at) > 3 * 60e3 || seen.current.has(o.id)) return;
+        seen.current.add(o.id); // later edits (tracking number …) of the same order stay silent
+        onOrder(o, true);
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'seller_applications' }, ({ new: a }) => {
         if (user.role !== 'admin') return;
@@ -93,29 +105,5 @@ export default function OrderNotifier() {
         </div>
       ))}
     </div>
-  );
-}
-
-/** Button that asks the browser for notification permission (shown on the dashboard). */
-export function EnableOrderAlerts() {
-  const N = useT().notify;
-  const [perm, setPerm] = useState<NotificationPermission | 'unsupported'>('default');
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPerm('Notification' in window ? Notification.permission : 'unsupported');
-  }, []);
-  if (perm === 'unsupported' || perm === 'granted') return null;
-  if (perm === 'denied') return <p className="text-[12px] text-stone">{N.blocked}</p>;
-  return (
-    <button
-      onClick={async () => { const p = await Notification.requestPermission(); setPerm(p); if (p === 'granted') beep(); }}
-      className="w-full sm:w-auto flex items-center gap-3 rounded-xl bg-gold/15 border border-gold/40 px-4 py-3 text-left"
-    >
-      <span className="text-xl">🔔</span>
-      <span>
-        <span className="block text-[14px] font-semibold">{N.enable}</span>
-        <span className="block text-[12px] text-stone">{N.enableSub}</span>
-      </span>
-    </button>
   );
 }

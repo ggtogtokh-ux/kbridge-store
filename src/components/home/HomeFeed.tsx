@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search } from 'lucide-react';
 import { categories, type Category, type Product } from '@/lib/catalog';
-import { fetchAllProducts } from '@/lib/db';
+import { cachedProducts, feedFailed, fetchAllProducts, type DbProduct } from '@/lib/db';
 import { dbToProduct } from '@/lib/productUtils';
 import { useI18n } from '@/lib/i18n';
 import { useT } from '@/lib/tx';
-import ProductCard from '@/components/ui/ProductCard';
+import ProductGrid from '@/components/ui/ProductGrid';
+import RecentlyViewed from '@/components/product/RecentlyViewed';
 import SignupPromo from '@/components/ui/SignupPromo';
 import LiveStrip from './LiveStrip';
 import FollowedStores from './FollowedStores';
@@ -20,20 +21,34 @@ const FOLLOW_CHIP = { key: 'follow' as const, label: { mn: '', ko: '', en: '' } 
 
 type Sort = 'new' | 'low' | 'high' | 'sale';
 
+const toItems = (data: (DbProduct & { store_name?: string })[]) => data.map((p) => dbToProduct(p));
+const view: { cat: Category | 'all' | 'follow'; sort: Sort } = { cat: 'all', sort: 'new' }; // kept while the app is open
+
 /** App-style home: live strip on top, then the product feed (this is the "Бараа" tab). */
 export default function HomeFeed() {
   const { pick } = useI18n();
   const x = useT();
   const router = useRouter();
-  const [items, setItems] = useState<Product[] | null>(null);
-  const [cat, setCat] = useState<Category | 'all' | 'follow'>('all');
+  const [items, setItems] = useState<Product[] | null>(() => { const c = cachedProducts(); return c && toItems(c); });
+  const [cat, setCat] = useState<Category | 'all' | 'follow'>(view.cat);
   const followed = useFollowedIds();
-  const [sort, setSort] = useState<Sort>('new');
+  const [sort, setSort] = useState<Sort>(view.sort);
   const [q, setQ] = useState('');
 
-  useEffect(() => {
-    fetchAllProducts().then((data) => setItems(data.map((p) => dbToProduct(p, p.store_name ? { brand: p.store_name } : undefined))));
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => {
+    fetchAllProducts().then((data) => {
+      const bad = feedFailed() && !data.length;
+      setFailed(bad);
+      if (!bad) setItems(toItems(data));
+    });
   }, []);
+  useEffect(() => {
+    load();
+    window.addEventListener('online', load);
+    return () => window.removeEventListener('online', load);
+  }, [load]);
+  useEffect(() => { view.cat = cat; view.sort = sort; }, [cat, sort]);
 
   const shown = useMemo(() => {
     let list = [...(items ?? [])];
@@ -71,6 +86,7 @@ export default function HomeFeed() {
       <UpcomingLives />
       <SignupPromo />
       <InstallBanner />
+      <RecentlyViewed />
 
       {/* categories + sort (sticky under the top bar) */}
       <div className="sticky top-[var(--nav-h)] z-20 -mx-4 px-4 md:mx-0 md:px-0 py-2 bg-ivory/95 backdrop-blur">
@@ -95,7 +111,12 @@ export default function HomeFeed() {
       </div>
 
       {/* feed */}
-      {items === null ? (
+      {items === null && failed ? (
+        <div className="py-16 text-center">
+          <p className="text-[14px] text-stone">{x.ease.loadFail}</p>
+          <button onClick={load} className="mt-4 h-11 px-6 rounded-full bg-ink text-ivory text-[14px] font-semibold">{x.ease.retry}</button>
+        </div>
+      ) : items === null ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-6">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="animate-pulse"><div className="aspect-[3/4] bg-sand rounded-xl" /><div className="h-3 bg-sand rounded mt-2 w-3/4" /><div className="h-3 bg-sand rounded mt-1.5 w-1/2" /></div>
@@ -104,9 +125,7 @@ export default function HomeFeed() {
       ) : shown.length === 0 ? (
         <p className="py-20 text-center text-sm text-stone">{x.common.noProducts}</p>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-7">
-          {shown.map((p) => <ProductCard key={p.id} p={p} />)}
-        </div>
+        <ProductGrid key={cat + sort} id={`home:${cat}${sort}`} items={shown} className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-7" />
       )}
     </div>
   );

@@ -24,6 +24,9 @@ function isCloudflare(url: string) {
   return url.includes('cloudflarestream.com') || url.includes('videodelivery.net');
 }
 
+/** A live that is running as HLS (phone app / OBS): our own player, because Cloudflare's frame would wait for a tap. */
+const isLiveHls = (url: string, live?: boolean) => !!live && /\.m3u8/i.test(url);
+
 function cfEmbedUrl(url: string): string | null {
   const match = url.match(/(?:cloudflarestream\.com|videodelivery\.net)\/([a-f0-9]{30,})\//i);
   const uid = match?.[1];
@@ -80,7 +83,7 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
   }, [externalMuted]);
 
   useEffect(() => {
-    if (!src || isWhepUrl(src) || isYouTube(src) || isFacebook(src) || isCloudflare(src)) return;
+    if (!src || isWhepUrl(src) || isYouTube(src) || isFacebook(src) || (isCloudflare(src) && !isLiveHls(src, isLive))) return;
     let hls: import('hls.js').default | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let destroyed = false;
@@ -96,8 +99,8 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
         hls = new Hls({
           lowLatencyMode: true,
           manifestLoadingMaxRetry: 0,
-          levelLoadingMaxRetry: 0,
-          fragLoadingMaxRetry: 2,
+          levelLoadingMaxRetry: 3,
+          fragLoadingMaxRetry: 4,
         });
         hls.loadSource(src!);
         hls.attachMedia(videoRef.current);
@@ -107,8 +110,7 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
           videoRef.current?.play().catch(() => {});
         });
         hls.on(Hls.Events.ERROR, (_e, data) => {
-          const shouldRetry = data.fatal || data.type === Hls.ErrorTypes.NETWORK_ERROR;
-          if (shouldRetry && !retryTimer) {
+          if (data.fatal && !retryTimer) { // hls.js repairs the small ones itself
             setConnected(false);
             hls?.destroy();
             hls = null;
@@ -117,6 +119,7 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
         });
       } else if (videoRef.current.canPlayType('application/vnd.apple.mpegurl')) {
         videoRef.current.src = src!;
+        videoRef.current.onerror = () => { if (!destroyed && !retryTimer) retryTimer = setTimeout(() => { retryTimer = null; init(); }, 5000); };
         videoRef.current.addEventListener('loadedmetadata', () => {
           setConnected(true);
           setLoading(false);
@@ -131,7 +134,7 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
       if (retryTimer) clearTimeout(retryTimer);
       hls?.destroy();
     };
-  }, [src]);
+  }, [src, isLive]);
 
   // Cloudflare WebRTC (WHEP) — browser broadcasts
   if (src && isWhepUrl(src)) {
@@ -140,7 +143,7 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
 
   // Cloudflare Stream — autoplay=false so Cloudflare shows its own play button.
   // Clicking that button is a user gesture INSIDE the iframe → browser allows audio.
-  if (src && isCloudflare(src)) {
+  if (src && isCloudflare(src) && !isLiveHls(src, isLive)) {
     const embedUrl = cfEmbedUrl(src);
     if (embedUrl) {
       return (

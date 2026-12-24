@@ -58,18 +58,32 @@ export function mapLiveRow(row: Record<string, unknown>): LiveSession {
   };
 }
 
+let pulsing: Promise<unknown> | null = null;
+/** Several parts of a page ask at once: one request is enough. */
+export function pulse() {
+  pulsing ??= fetch('/api/live/pulse', { method: 'POST' }).catch(() => null).finally(() => { setTimeout(() => { pulsing = null; }, 10e3); });
+  return pulsing;
+}
+
 /** Real (database) sessions that are live right now and have a stream. */
 export async function fetchLiveNow(): Promise<LiveSession[]> {
   if (!supabase) return [];
   const cutoff = new Date(Date.now() - STALE_LIVE_MS).toISOString();
-  const { data, error } = await supabase
+  const sb = supabase;
+  const read = () => sb
     .from('live_sessions')
     .select('*')
-    .eq('status', 'live')
+    .in('status', ['live', 'upcoming'])
     .not('stream_url', 'is', null)
     .gte('created_at', cutoff)
     .order('created_at', { ascending: false })
-    .limit(30);
+    .limit(60);
+  let { data, error } = await read();
+  // app / OBS lives: nobody reports for them, so ask the server to look whether the picture is still coming
+  if (data?.some((r) => r.source === 'encoder' && (!r.last_seen_at || Date.now() - Date.parse(r.last_seen_at) > 40e3))) {
+    await pulse();
+    ({ data, error } = await read());
+  }
   if (error) { console.error('[fetchLiveNow]', error.message); return []; }
   return withHosts((data as Record<string, unknown>[]).map(mapLiveRow).filter((l) => l.status === 'live'));
 }

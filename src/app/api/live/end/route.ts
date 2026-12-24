@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { adminClient, cfConfig, requireSeller } from '@/lib/liveServer';
+import { closeEncoder } from '@/lib/encoderServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +33,10 @@ export async function POST(req: Request) {
   const cf = cfConfig();
   const cfInputId = session.cf_input_id as string | undefined;
   // stop the live input so the WHIP/RTMPS key can't be reused
-  if (cf && cfInputId) {
+  const encoder = session.source === 'encoder';
+  // app / OBS lives share one permanent input per store: touch it only if THIS live is the one running
+  if (cf && encoder && ['live', 'upcoming'].includes(session.status)) await closeEncoder(cf, session);
+  if (cf && cfInputId && !encoder) {
     await fetch(`${cf.base}/${cfInputId}`, {
       method: 'PUT',
       headers: cf.headers,
@@ -62,10 +66,11 @@ export async function POST(req: Request) {
     if (!uid && cf && cfInputId) {
       const r = await fetch(`${cf.base}/${cfInputId}/videos`, { headers: cf.headers }).catch(() => null);
       const j = r?.ok ? await r.json().catch(() => null) : null;
-      const vids = (j?.result ?? []) as { uid: string; created?: string }[];
+      const vids = ((j?.result ?? []) as { uid: string; created?: string }[]).filter((v) => !encoder || (v.created ?? '') >= session.created_at.slice(0, 19));
       uid = vids.sort((a, b) => (b.created ?? '').localeCompare(a.created ?? ''))[0]?.uid ?? null;
       if (uid) update.recording_uid = uid;
     }
+    if (!uid && encoder) update.replay_visible = false; // nothing was recorded
     if (uid) {
       update.stream_url = `https://videodelivery.net/${uid}/manifest/video.m3u8`;
       update.cover_image = `https://videodelivery.net/${uid}/thumbnails/thumbnail.jpg?time=10s&height=640`;

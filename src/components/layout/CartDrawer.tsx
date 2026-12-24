@@ -5,6 +5,8 @@ import { useT } from '@/lib/tx';
 import Link from 'next/link';
 import { X, Minus, Plus, Check, ChevronLeft } from 'lucide-react';
 import { useCart } from '@/lib/cart';
+import { useBackClose } from '@/lib/useBackClose';
+import { thumbOf } from '@/lib/img';
 import { fmtPrice } from '@/lib/catalog';
 import { useI18n } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth';
@@ -19,6 +21,7 @@ export default function CartDrawer() {
   const { d } = useI18n();
   const { user } = useAuth();
   const c = d.cart;
+  const dismiss = useBackClose(open, () => setOpen(false));
   const x = useT();
 
   const [step, setStep] = useState<'cart' | 'form' | 'qpay' | 'done'>('cart');
@@ -48,17 +51,29 @@ export default function CartDrawer() {
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && dismiss();
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = '';
     };
-  }, [open, setOpen]);
+  }, [open, dismiss]);
+
+  // came back from signing in to finish an order → continue where they left off
+  useEffect(() => {
+    if (!user || !lines.length) return;
+    try {
+      const at = Number(localStorage.getItem('kb-checkout') ?? 0);
+      if (!at) return;
+      localStorage.removeItem('kb-checkout');
+      if (Date.now() - at < 30 * 60e3) setOpen(true);
+    } catch { /* ignore */ }
+  }, [user, lines.length, setOpen]);
 
   async function handleOrder() {
-    if (!form.name || !form.phone || !form.address.trim()) return;
+    if (!form.name || !form.address.trim()) return;
+    if (form.phone.replace(/\D/g, '').length < 8) { setErr(x.ease.phoneBad); return; }
     if (!user) { setErr(x.pay.login); return; } // QPay invoices are tied to the buyer's account
     if (!quote || problems.length) return;
     setSubmitting(true); setErr('');
@@ -86,9 +101,9 @@ export default function CartDrawer() {
 
   return (
     <div className="fixed inset-0 z-[95]" role="dialog" aria-modal="true" aria-label={c.title}>
-      <div className="absolute inset-0 bg-ink/30 fade-up" onClick={() => setOpen(false)} />
+      <div className="absolute inset-0 bg-ink/30 fade-up" onClick={dismiss} />
       <aside className="slide-in absolute right-0 top-0 h-full w-full max-w-[440px] bg-paper flex flex-col">
-        <div className="flex items-center justify-between px-8 h-[var(--nav-h)] border-b border-line">
+        <div className="flex items-center justify-between px-5 sm:px-8 h-[var(--nav-h)] border-b border-line">
           <div className="flex items-center gap-3">
             {step === 'form' && (
               <button onClick={() => setStep('cart')} className="text-stone hover:text-ink">
@@ -99,7 +114,7 @@ export default function CartDrawer() {
               {step === 'done' ? c.orderConfirmed : step === 'form' ? c.formTitle : step === 'qpay' ? x.pay.title : c.title}
             </span>
           </div>
-          <button onClick={() => setOpen(false)} aria-label={c.close} className="p-2 -mr-2">
+          <button onClick={dismiss} aria-label={c.close} className="p-2 -mr-2">
             <X size={18} strokeWidth={1.25} />
           </button>
         </div>
@@ -129,11 +144,11 @@ export default function CartDrawer() {
 
         {/* ORDER FORM */}
         {step === 'form' && (
-          <div className="flex-1 overflow-y-auto px-8 py-6 space-y-4">
+          <div className="flex-1 overflow-y-auto px-5 sm:px-8 py-5 space-y-4">
             <div className="border border-line divide-y divide-line mb-2">
               {lines.map((l, i) => (
-                <div key={l.key} className="flex items-center gap-3 py-3">
-                  <img src={l.img} alt="" className="w-10 h-14 object-cover bg-sand shrink-0" />
+                <div key={l.key} className="flex items-center gap-3 p-3">
+                  <img src={thumbOf(l.img)} alt="" className="w-10 h-14 object-cover bg-sand shrink-0" />
                   <div className="flex-1 min-w-0">
                     <p className="text-xs truncate">{l.name}</p>
                     <p className="text-xs text-stone">{[optionText(l), x.common.pcs(l.qty)].filter(Boolean).join(' · ')}</p>
@@ -145,15 +160,15 @@ export default function CartDrawer() {
             <div className="space-y-3">
               <div>
                 <label className="text-[10px] tracking-[0.2em] uppercase block mb-1.5">{c.formName} *</label>
-                <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder={c.namePlaceholder} className={inputCls} />
+                <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} autoComplete="name" placeholder={c.namePlaceholder} className={inputCls} />
               </div>
               <div>
                 <label className="text-[10px] tracking-[0.2em] uppercase block mb-1.5">{c.formPhone} *</label>
-                <input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder={c.phonePlaceholder} className={inputCls} />
+                <input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} type="tel" inputMode="tel" autoComplete="tel" placeholder={c.phonePlaceholder} className={inputCls} />
               </div>
               <div>
                 <label className="text-[10px] tracking-[0.2em] uppercase block mb-1.5">{c.formAddress} *</label>
-                <input value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} placeholder={c.addressPlaceholder} className={inputCls} />
+                <textarea rows={2} autoComplete="street-address" value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} placeholder={x.me.addressPh} className={`${inputCls} h-auto! py-2.5 resize-none`} />
               </div>
               <label className="flex items-center gap-2 text-[12.5px] text-stone cursor-pointer">
                 <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} className="w-4 h-4" />
@@ -161,7 +176,6 @@ export default function CartDrawer() {
               </label>
             </div>
             <CouponPicker coupons={coupons} total={goods} value={couponId} onChange={setCouponId} />
-            {err && <p className="text-xs text-live">{err}</p>}
           </div>
         )}
 
@@ -174,11 +188,11 @@ export default function CartDrawer() {
               <Link href="/live" onClick={() => setOpen(false)} className="btn btn-ink">{c.watchLive}</Link>
             </div>
           ) : (
-            <ul className="flex-1 overflow-y-auto px-8 divide-y divide-line">
+            <ul className="flex-1 overflow-y-auto px-5 sm:px-8 divide-y divide-line">
               {lines.map((l, i) => (
                 <li key={l.key} className="py-6 flex gap-5">
                   <div className="w-24 aspect-[3/4] bg-sand shrink-0 overflow-hidden">
-                    <img src={l.img} alt={l.name} className="w-full h-full object-cover" />
+                    <img src={thumbOf(l.img)} alt={l.name} className="w-full h-full object-cover" />
                   </div>
                   <div className="flex-1 flex flex-col">
                     <span className="eyebrow">{l.brand}</span>
@@ -190,9 +204,9 @@ export default function CartDrawer() {
                     {l.liveId && <span className="text-[10px] tracking-[0.15em] uppercase text-live mt-1">{c.livePrice}</span>}
                     <div className="mt-auto flex items-center justify-between">
                       <div className="flex items-center border border-line">
-                        <button className="p-2" aria-label={c.minus} onClick={() => setQty(l.key, l.qty - 1)}><Minus size={12} /></button>
+                        <button className="w-10 h-10 flex items-center justify-center" aria-label={c.minus} onClick={() => setQty(l.key, l.qty - 1)}><Minus size={12} /></button>
                         <span className="w-8 text-center text-sm tabular-nums">{l.qty}</span>
-                        <button className="p-2" aria-label={c.plus} onClick={() => setQty(l.key, l.qty + 1)}><Plus size={12} /></button>
+                        <button className="w-10 h-10 flex items-center justify-center" aria-label={c.plus} onClick={() => setQty(l.key, l.qty + 1)}><Plus size={12} /></button>
                       </div>
                       <span className="text-sm tabular-nums">{fmtPrice(priceOf(i) * l.qty)}</span>
                     </div>
@@ -206,7 +220,7 @@ export default function CartDrawer() {
 
         {/* FOOTER */}
         {step !== 'done' && step !== 'qpay' && lines.length > 0 && (
-          <div className="border-t border-line px-8 py-7 space-y-4">
+          <div className="border-t border-line px-5 sm:px-8 pt-5 pb-[calc(20px+env(safe-area-inset-bottom))] space-y-4">
             <div className="flex justify-between items-baseline">
               <span className="eyebrow text-ink">{c.total}</span>
               <span className={`display text-3xl tabular-nums ${quoting ? 'opacity-40' : ''}`}>{fmtPrice(quote?.total ?? total)}</span>
@@ -225,12 +239,13 @@ export default function CartDrawer() {
             ) : (
               <Link
                 href={`/login?from=${encodeURIComponent(typeof window !== 'undefined' ? window.location.pathname : '/')}`}
-                onClick={() => setOpen(false)}
+                onClick={() => { try { localStorage.setItem('kb-checkout', String(Date.now())); } catch { /* ignore */ } setOpen(false); }}
                 className="btn btn-ink w-full"
               >
                 {x.pay.login}
               </Link>
             ))}
+            {step === 'form' && err && <p role="alert" className="text-[13px] text-live">{err}</p>}
             {step === 'form' && (
               <button
                 onClick={handleOrder}

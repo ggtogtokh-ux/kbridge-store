@@ -1,16 +1,16 @@
 'use client';
 
-import { shrinkImage, mapLimit } from '@/lib/imageResize';
+import { mapLimit } from '@/lib/imageResize';
+import { lightenPicture, thumbOf, uploadPicture } from '@/lib/img';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   BarChart2, Package, Radio, TrendingUp, Table2, Store as StoreIcon,
   Plus, Trash2, Play, Square, Eye,
-  X, Check, Upload, Edit2, ShieldCheck, ClipboardList,
+  X, Check, Upload, Edit2, ShieldCheck, ClipboardList, Mail,
 } from 'lucide-react';
 import BrowserStreamer from '@/components/live/BrowserStreamer';
-import { EnableOrderAlerts } from '@/components/layout/OrderNotifier';
 import { authedPost } from '@/lib/push';
 import { PushCard } from '@/components/pwa/AppCards';
 import ScheduleManager from '@/components/dashboard/ScheduleManager';
@@ -18,9 +18,13 @@ import TrackingEditor from '@/components/dashboard/TrackingEditor';
 import ReturnPanel from '@/components/dashboard/ReturnPanel';
 import PendingRecordings from '@/components/dashboard/PendingRecordings';
 import TagInput from '@/components/dashboard/TagInput';
+import { useBackClose } from '@/lib/useBackClose';
 import { optionText } from '@/lib/order';
 import SalesTab from '@/components/dashboard/SalesTab';
 import UsersTab from '@/components/admin/UsersTab';
+import ChannelPicker from '@/components/multilive/ChannelPicker';
+import { liveApi } from '@/components/multilive/api';
+import MessagesTab from '@/components/admin/MessagesTab';
 import ApplicationsTab from '@/components/admin/ApplicationsTab';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/auth';
@@ -33,7 +37,7 @@ import {
   type Store, type DbProduct, type DbOrder,
 } from '@/lib/db';
 
-type Tab = 'overview' | 'stores' | 'products' | 'live' | 'orders' | 'sales' | 'users' | 'applications';
+type Tab = 'overview' | 'stores' | 'products' | 'live' | 'orders' | 'sales' | 'users' | 'applications' | 'messages';
 
 /* stats computed from real data inside component */
 
@@ -57,7 +61,7 @@ export default function DashboardPage() {
   const [modal, setModal] = useState<'store' | 'product' | 'live' | null>(null);
   const [editingProduct, setEditingProduct] = useState<DbProduct | null>(null);
   const [editingStore, setEditingStore] = useState<Store | null>(null);
-  type DbSession = { id: string; title: string; created_at: string; stream_url: string; status: string; ended_at: string | null; recording_uid?: string | null; replay_visible?: boolean | null };
+  type DbSession = { id: string; title: string; created_at: string; stream_url: string; status: string; ended_at: string | null; recording_uid?: string | null; replay_visible?: boolean | null; source?: string | null };
   const [dbSessions, setDbSessions] = useState<DbSession[]>([]);
   const [myStore, setMyStore] = useState<Store | null>(null);
   const [myProducts, setMyProducts] = useState<DbProduct[]>([]);
@@ -117,7 +121,7 @@ export default function DashboardPage() {
   // open a tab from the URL (e.g. order notification → /dashboard?tab=orders)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('tab') as Tab | null;
-    if (q && ['overview', 'stores', 'products', 'live', 'orders', 'sales', 'users', 'applications'].includes(q)) setTab(q); // eslint-disable-line react-hooks/set-state-in-effect
+    if (q && ['overview', 'stores', 'products', 'live', 'orders', 'sales', 'users', 'applications', 'messages'].includes(q)) setTab(q); // eslint-disable-line react-hooks/set-state-in-effect
   }, []);
 
   // Realtime: auto-refresh orders on new insert
@@ -174,8 +178,11 @@ export default function DashboardPage() {
   const soldBy = new Map<string, number>();
   paidOrders.forEach(o => { if (o.product_id) soldBy.set(o.product_id, (soldBy.get(o.product_id) ?? 0) + (o.quantity ?? 1)); });
   const topProducts = [...myProducts].sort((a, b) => (soldBy.get(b.id) ?? 0) - (soldBy.get(a.id) ?? 0));
+  const lowStock = myProducts.filter((p) => p.stock <= 3).sort((a, b) => a.stock - b.stock);
   const liveLive = dbSessions.filter(s => s.status === 'live').length;
 
+  // what is waiting for the seller: paid orders to send + open return requests
+  const todo: Partial<Record<Tab, number>> = { orders: myOrders.filter((o) => o.payment_status === 'paid' && (o.status === 'confirmed' || o.status === 'pending') || o.return_status === 'requested').length };
   const SC = x.scope;
   const realStats = isAdmin ? [
     { label: D.revMonth, value: fmtPrice(monthRevenue), delta: D.ordersN(monthOrders.length), up: true, sub: D.thisMonth },
@@ -197,13 +204,13 @@ export default function DashboardPage() {
     ['orders',   <TrendingUp key="orders" size={14} />, t.tabs.orders],
     ['sales',    <Table2 key="sales" size={14} />, x.sales.cols.title],
     ...(isAdmin ? [['users', <ShieldCheck key="users" size={14} />, x.users.tab] as [Tab, React.ReactNode, string]] : []),
-    ...(isAdmin ? [['applications', <ClipboardList key="applications" size={14} />, x.apply.tab] as [Tab, React.ReactNode, string]] : []),
+    ...(isAdmin ? [['applications', <ClipboardList key="applications" size={14} />, x.apply.tab] as [Tab, React.ReactNode, string], ['messages', <Mail key="messages" size={14} />, x.inbox.tab] as [Tab, React.ReactNode, string]] : []),
   ];
 
 
   return (
-    <main className="pt-[var(--nav-h)] min-h-screen bg-ivory">
-      <div className="container-lux pt-10 pb-24">
+    <main className="min-h-screen bg-ivory">
+      <div className="container-lux pt-5 md:pt-10 pb-24">
 
         {/* Header */}
         {!isAdmin && !myStore && (
@@ -216,7 +223,7 @@ export default function DashboardPage() {
             <span className="shrink-0 h-10 px-4 rounded-full bg-live text-[13px] font-semibold flex items-center">{x.scope.createStore}</span>
           </Link>
         )}
-        <div className="mb-4 space-y-3"><PushCard seller className="border border-line" /><EnableOrderAlerts /></div>
+        <div className="mb-4 space-y-3"><PushCard seller className="border border-line" /></div>
         {isAdmin && (
           <button
             onClick={async () => {
@@ -239,42 +246,41 @@ export default function DashboardPage() {
             🧪 QPay test
           </button>
         )}
-        <div className="flex flex-wrap items-end justify-between gap-4 mb-10 border-b border-line pb-8">
+        <div className="flex flex-wrap items-end justify-between gap-3 md:gap-4 mb-4 md:mb-8">
           <div>
-            <p className="eyebrow mb-2">{isAdmin ? 'Admin · KBridge.Store' : t.sellerLabel}</p>
-            <h1 className="display text-[36px]">Dashboard</h1>
+            <p className="eyebrow mb-1 md:mb-2">{isAdmin ? 'Admin · KBridge.Store' : t.sellerLabel}</p>
+            <h1 className="text-[22px] font-bold md:hidden">{!isAdmin && myStore ? myStore.name : 'Dashboard'}</h1>
+            <h1 className="display text-[36px] hidden md:block">Dashboard</h1>
           </div>
-          <div className="flex flex-wrap gap-3">
-            <Link href="/seller/store" className="btn btn-line h-10 px-5 text-xs flex items-center gap-2">
-              <StoreIcon size={14} /> {x.store.settings}
-            </Link>
-            {isAdmin && (
-              <button onClick={() => setModal('store')} className="btn btn-line h-10 px-5 text-xs flex items-center gap-2">
-                <StoreIcon size={14} /> {t.addStore}
+          <div className="grid grid-flow-col auto-cols-fr gap-2 w-full md:w-auto md:flex md:flex-wrap md:gap-3">
+            {([
+              ...(isAdmin ? [[() => setModal('store'), <Plus key="s" size={17} />, t.addStore, false]] : []),
+              [() => router.push('/seller/store'), <StoreIcon key="t" size={17} />, x.store.settings, false],
+              [() => setModal('live'), <Radio key="l" size={17} />, t.startLive, false],
+              [() => setModal('product'), <Plus key="p" size={17} />, t.addProduct, true],
+            ] as [() => void, React.ReactNode, string, boolean][]).map(([go, icon, label, main]) => (
+              <button key={label} onClick={go} className={`min-h-14 md:min-h-0 md:h-10 px-1.5 md:px-5 rounded-xl md:rounded-full text-[11.5px] md:text-[13px] leading-tight font-medium flex flex-col md:flex-row items-center justify-center gap-1 md:gap-2 border ${main ? 'bg-ink text-ivory border-ink' : 'border-line bg-paper hover:border-ink'}`}>
+                {icon}<span>{label}</span>
               </button>
-            )}
-            <button onClick={() => setModal('live')} className="btn btn-line h-10 px-5 text-xs flex items-center gap-2">
-              <Radio size={14} /> {t.startLive}
-            </button>
-            <button onClick={() => setModal('product')} className="btn btn-ink h-10 px-5 text-xs flex items-center gap-2">
-              <Plus size={14} /> {t.addProduct}
-            </button>
+            ))}
           </div>
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-8 border-b border-line mb-10 overflow-x-auto no-scrollbar">
-          {tabs.map(([key, icon, label]) => (
-            <button
-              key={key}
-              onClick={() => setTab(key)}
-              className={`flex items-center gap-2 pb-3 text-sm border-b-2 whitespace-nowrap transition-colors ${
-                tab === key ? 'border-ink text-ink' : 'border-transparent text-stone hover:text-ink'
-              }`}
-            >
-              {icon} {label}
-            </button>
-          ))}
+        {/* Tabs — stay under the top bar while scrolling */}
+        <div className="sticky top-[var(--nav-h)] z-20 -mx-5 px-5 md:mx-0 md:px-0 bg-ivory/95 backdrop-blur border-b border-line mb-6 md:mb-10">
+          <div className="flex gap-1 overflow-x-auto no-scrollbar py-2">
+            {tabs.map(([key, icon, label]) => (
+              <button
+                key={key}
+                ref={(el) => { if (el && tab === key && el.parentElement && el.parentElement.dataset.at !== `${key}${todo.orders}`) { const box = el.parentElement; box.dataset.at = `${key}${todo.orders}`; box.scrollLeft = el.offsetLeft - (box.clientWidth - el.clientWidth) / 2; } }}
+                onClick={() => { setTab(key); window.history.replaceState(window.history.state, '', `/dashboard?tab=${key}`); }}
+                className={`shrink-0 h-10 px-3.5 rounded-full flex items-center gap-1.5 text-[13.5px] whitespace-nowrap transition-colors ${tab === key ? 'bg-ink text-ivory' : 'text-stone hover:text-ink'}`}
+              >
+                {icon} {label}
+                {(todo[key] ?? 0) > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-live text-ivory text-[10.5px] font-bold flex items-center justify-center">{todo[key]}</span>}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* ── OVERVIEW ── */}
@@ -290,6 +296,20 @@ export default function DashboardPage() {
                 </div>
               ))}
             </div>
+
+            {lowStock.length > 0 && (
+              <div className="rounded-xl border border-live/30 bg-live/5 p-5">
+                <h2 className="text-[16px] font-semibold">⚠️ {x.more.low}</h2>
+                <p className="text-xs text-stone mb-3">{x.more.lowHint}</p>
+                <div className="flex flex-wrap gap-2">
+                  {lowStock.map((p) => (
+                    <button key={p.id} onClick={() => { setEditingProduct(p); setModal('product'); }} className="h-10 px-3 rounded-full bg-ivory border border-line text-[13px] flex items-center gap-2 max-w-full">
+                      <span className="truncate">{p.name}</span><b className="text-live shrink-0">{p.stock <= 0 ? x.more.out : p.stock}</b>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Top stores */}
             {isAdmin && allStores.length > 0 && (
@@ -322,7 +342,7 @@ export default function DashboardPage() {
                   <div key={p.id} className="flex items-center gap-5 py-4">
                     <span className="display text-2xl text-mute w-7 shrink-0">{i + 1}</span>
                     {p.img_url
-                      ? <img src={p.img_url} alt="" className="w-10 h-14 object-cover bg-sand shrink-0" />
+                      ? <img src={thumbOf(p.img_url)} alt="" className="w-10 h-14 object-cover bg-sand shrink-0" />
                       : <div className="w-10 h-14 bg-sand shrink-0" />
                     }
                     <div className="flex-1 min-w-0">
@@ -410,13 +430,13 @@ export default function DashboardPage() {
                 {myProducts.map(p => (
                   <div key={p.id} className="flex items-center gap-5 py-4">
                     {p.img_url
-                      ? <img src={p.img_url} alt="" className="w-12 h-16 object-cover bg-sand shrink-0" />
+                      ? <img src={thumbOf(p.img_url)} alt="" className="w-12 h-16 object-cover bg-sand shrink-0" />
                       : <div className="w-12 h-16 bg-sand shrink-0 flex items-center justify-center"><Package size={18} className="text-stone" /></div>
                     }
                     <div className="flex-1 min-w-0">
                       <p className="text-sm truncate">{p.name}</p>
                       {p.name_ko && <p className="text-xs text-stone mt-0.5">{p.name_ko}</p>}
-                      <p className="text-xs text-stone mt-0.5">{t.stock(p.stock)} {p.free_shipping && `· ${D.freeShip}`}</p>
+                      <p className="text-xs text-stone mt-0.5"><span className={p.stock <= 3 ? 'text-live font-semibold' : ''}>{p.stock <= 0 ? x.more.out : t.stock(p.stock)}</span> {p.free_shipping && `· ${D.freeShip}`}</p>
                     </div>
                     <div className="text-right shrink-0">
                       <p className="text-sm tabular-nums">{fmtPrice(p.price)}</p>
@@ -461,17 +481,17 @@ export default function DashboardPage() {
                 <p className="eyebrow mb-3">{t.myLives}</p>
                 <div className="border-y border-line divide-y divide-line">
                   {dbSessions.map(s => {
-                    const isLive = s.status === 'live';
+                    const isLive = s.status === 'live' || (s.source === 'encoder' && s.status === 'upcoming');
                     return (
                       <div key={s.id} className="py-3">
                         <div className="flex items-center gap-4">
                           <div className={`w-2 h-2 rounded-full shrink-0 ${isLive ? 'bg-live' : 'bg-line'}`} />
                           <div className="flex-1 min-w-0">
                             <p className="text-sm truncate">{s.title || t.noTitle}</p>
-                            <p className="text-xs text-stone mt-0.5">{new Date(s.created_at).toLocaleString('mn-MN')} · {isLive ? 'LIVE' : s.status}</p>
+                            <p className="text-xs text-stone mt-0.5">{new Date(s.created_at).toLocaleString('mn-MN')} · {s.status === 'live' ? 'LIVE' : s.status === 'upcoming' ? x.multi.waiting : x.live.ended}</p>
                             {isLive ? (
                               s.stream_url
-                                ? <p className="text-xs text-emerald-600 mt-0.5 truncate">✓ {s.stream_url}</p>
+                                ? <p className="text-xs text-emerald-600 mt-0.5 truncate">✓ {s.source === 'encoder' ? x.multi.srcMulti : s.stream_url}</p>
                                 : <p className="text-xs text-live mt-0.5">⚠ {t.noStreamUrl}</p>
                             ) : (
                               <p className="text-xs mt-0.5 flex items-center gap-2">
@@ -486,7 +506,8 @@ export default function DashboardPage() {
                             <a href={`/live/${s.id}`} target="_blank" rel="noopener noreferrer" className="p-2 text-stone hover:text-ink transition-colors" title={D.view}>
                               <Eye size={15} strokeWidth={1.5} />
                             </a>
-                            {isLive && (
+                            {isLive && s.source === 'encoder' && <Link href={`/seller/live/${s.id}`} className="h-9 px-4 rounded-full bg-live text-ivory text-[12.5px] font-semibold flex items-center">{x.multi.control}</Link>}
+                            {isLive && s.source !== 'encoder' && (
                               <button
                                 onClick={() => endSession(s.id)}
                                 className="btn btn-ink h-8 px-3 text-xs flex items-center gap-1.5"
@@ -541,6 +562,7 @@ export default function DashboardPage() {
         {/* ── ORDERS ── */}
         {tab === 'users' && isAdmin && <UsersTab />}
         {tab === 'applications' && isAdmin && <ApplicationsTab />}
+        {tab === 'messages' && isAdmin && <MessagesTab />}
 
         {tab === 'sales' && <SalesTab isAdmin={isAdmin} storeId={myStore?.id} stores={isAdmin ? allStores : myStore ? [myStore] : []} />}
 
@@ -554,16 +576,19 @@ export default function DashboardPage() {
       {/* Modals */}
       {modal === 'store'   && <StoreModal   onClose={() => { setModal(null); setEditingStore(null); }} userId={user.id} onSaved={() => { loadStoreData(); setModal(null); setEditingStore(null); }} editStore={editingStore ?? undefined} />}
       {modal === 'product' && <ProductModal onClose={() => { setModal(null); setEditingProduct(null); }} storeId={myStore?.id ?? null} onSaved={loadStoreData} editProduct={editingProduct ?? undefined} />}
-      {modal === 'live'    && <LiveModal    onClose={() => setModal(null)} products={myProducts} onStart={() => fetchSessions()} />}
+      {modal === 'live'    && <LiveModal    onClose={() => setModal(null)} storeId={myStore?.id ?? null} products={myProducts} onStart={() => fetchSessions()} />}
     </main>
   );
 }
+
+/** The usual next step of a paid order, as one tap. */
+const NEXT: Partial<Record<DbOrder['status'], DbOrder['status']>> = { pending: 'shipping', confirmed: 'shipping', shipping: 'delivered' };
 
 function OrdersTab({ isAdmin, myOrders, statusCls, t, updateOrderStatus, loadStoreData }: {
   isAdmin: boolean; myOrders: DbOrder[]; statusCls: Record<string, string>;
   t: { ordersCount: (n: number) => string; orderStatus: Record<string, string>; deleteConfirm: string };
   updateOrderStatus: (id: string, status: DbOrder['status']) => Promise<void>;
-  loadStoreData: () => void;
+  loadStoreData: () => Promise<void>;
 }) {
   const [filter, setFilter] = useState<DbOrder['status'] | 'all'>('all');
   const statusKeys: (DbOrder['status'] | 'all')[] = ['all', 'pending', 'confirmed', 'shipping', 'delivered', 'cancelled'];
@@ -572,17 +597,32 @@ function OrdersTab({ isAdmin, myOrders, statusCls, t, updateOrderStatus, loadSto
   const P = x.pay;
   const statusMnMap: Record<string, string> = D.status;
 
-  const filtered = filter === 'all' ? myOrders : myOrders.filter(o => o.status === filter);
+  const [q, setQ] = useState('');
+  const [shown, setShown] = useState(30);
+  const [copied, setCopied] = useState('');
+  const [busy, setBusy] = useState('');
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const filtered = myOrders.filter((o) => {
+    if (filter !== 'all' && o.status !== filter) return false;
+    const hay = [o.customer_name, o.phone, o.address, o.product_name, o.buyer_email, o.tracking_number, o.id].filter(Boolean).join(' ').toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+  async function copyAddress(o: DbOrder) {
+    const text = [o.customer_name, o.phone, o.address, `${o.product_name ?? ''}${optionText(o) ? ` (${optionText(o)})` : ''} ×${o.quantity}`].filter(Boolean).join('\n');
+    try { await navigator.clipboard.writeText(text); setCopied(o.id); setTimeout(() => setCopied(''), 2000); } catch { /* blocked */ }
+  }
   const counts: Record<string, number> = { all: myOrders.length };
   for (const o of myOrders) counts[o.status] = (counts[o.status] ?? 0) + 1;
 
   return (
     <>
+      <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setShown(30); }} placeholder={x.more.findOrder}
+        className="w-full md:max-w-md h-11 px-4 mb-3 rounded-full bg-sand/70 text-[14.5px] outline-none" />
       <div className="flex gap-1 flex-wrap mb-6">
         {statusKeys.map(s => (
           <button
             key={s}
-            onClick={() => setFilter(s)}
+            onClick={() => { setFilter(s); setShown(30); }}
             className={`px-3 h-7 text-xs transition-colors ${filter === s ? 'bg-ink text-ivory' : 'bg-sand text-stone hover:text-ink'}`}
           >
             {statusMnMap[s]} {counts[s] ? `(${counts[s]})` : ''}
@@ -595,9 +635,9 @@ function OrdersTab({ isAdmin, myOrders, statusCls, t, updateOrderStatus, loadSto
         </div>
       ) : (
         <div className="border-t border-line">
-          {filtered.map(o => (
+          {filtered.slice(0, shown).map(o => (
                   <div key={o.id} className="py-5 border-b border-line">
-                    <div className="flex items-start gap-4">
+                    <div className="flex flex-col-reverse md:flex-row items-stretch md:items-start gap-2 md:gap-4">
                       <div className="flex-1 min-w-0 space-y-1">
                         {o.product_name ? (
                           <p className="text-sm font-medium">{o.product_name} {optionText(o) && <span className="font-semibold">({optionText(o)}) </span>}<span className="text-stone font-normal">· ×{o.quantity}</span></p>
@@ -610,19 +650,24 @@ function OrdersTab({ isAdmin, myOrders, statusCls, t, updateOrderStatus, loadSto
                             {o.payment_status === 'paid' ? P.paidBadge : P.unpaid}
                           </span>
                           {o.buyer_email && <span className="text-mute">{o.buyer_email}</span>}
-                          {o.phone && <span>{o.phone}</span>}
-                          <span className="text-mute">{new Date(o.created_at).toLocaleDateString('mn-MN')}</span>
+                          {o.phone && <a href={`tel:${o.phone}`} className="underline underline-offset-2">{o.phone}</a>}
+                          <span className="text-mute">{new Date(o.created_at).toLocaleString('sv-SE').slice(0, 16)}</span>
                         </div>
-                        {o.address && <p className="text-xs text-mute truncate">{o.address}</p>}
+                        {o.address && <p className="text-[13px] text-ink/80 break-words">{o.address} <button onClick={() => copyAddress(o)} className="ml-1 text-xs text-stone underline underline-offset-2">{copied === o.id ? x.more.copied : x.more.copy}</button></p>}
                         {(o.shipping_fee ?? 0) > 0 && <p className="text-xs text-mute">{x.order.shipping}: {fmtPrice(o.shipping_fee!)}</p>}
                         <TrackingEditor order={o} onSaved={loadStoreData} />
                         <ReturnPanel order={o} isAdmin={isAdmin} onDone={loadStoreData} />
+                        {o.payment_status === 'paid' && !o.return_status && NEXT[o.status] && (
+                          <button disabled={busy === o.id} onClick={async () => { setBusy(o.id); await updateOrderStatus(o.id, NEXT[o.status]!); await loadStoreData(); setBusy(''); }}
+                            className="mt-2 h-10 px-4 rounded-full bg-ink text-ivory text-[13px] font-semibold disabled:opacity-50">{NEXT[o.status] === 'shipping' ? x.ease.toShipping : x.ease.toDelivered}</button>
+                        )}
                       </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        <p className="text-sm tabular-nums">{fmtPrice(o.total ?? o.unit_price)}</p>
+                      <div className="flex items-center justify-between gap-3 shrink-0">
+                        <p className="text-[16px] md:text-sm font-semibold md:font-normal tabular-nums">{fmtPrice(o.total ?? o.unit_price)}</p>
                         <select
                           value={o.status}
                           onChange={async e => {
+                            if (e.target.value === 'cancelled' && !confirm(o.payment_status === 'paid' ? x.ease.cancelPaid : x.ease.cancelOrder)) { e.target.value = o.status; return; }
                             await updateOrderStatus(o.id, e.target.value as DbOrder['status']);
                             loadStoreData();
                           }}
@@ -636,6 +681,7 @@ function OrdersTab({ isAdmin, myOrders, statusCls, t, updateOrderStatus, loadSto
                     </div>
                   </div>
                 ))}
+          {filtered.length > shown && <button onClick={() => setShown((n) => n + 30)} className="w-full h-12 text-sm font-medium hover:bg-sand/50">{x.more.showMore(filtered.length - shown)}</button>}
         </div>
       )}
     </>
@@ -643,13 +689,21 @@ function OrdersTab({ isAdmin, myOrders, statusCls, t, updateOrderStatus, loadSto
 }
 
 /* ── Shared modal shell ── */
-function ModalShell({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+function ModalShell({ title, onClose, children, unsaved }: { title: string; onClose: () => void; children: React.ReactNode; unsaved?: boolean }) {
+  const E = useT().ease;
+  // back button / ✕: don't lose a half-filled form by accident
+  const dismiss = useBackClose(true, () => {
+    if (unsaved && !confirm(E.leave)) { setAgain((n) => n + 1); return; }
+    onClose();
+  });
+  const [again, setAgain] = useState(0);
+  useEffect(() => { if (again) window.history.pushState({ ...window.history.state, kbWin: `again${again}` }, ''); }, [again]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 backdrop-blur-sm p-4">
-      <div className="bg-ivory w-full max-w-lg max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between p-6 border-b border-line">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/40 backdrop-blur-sm sm:p-4">
+      <div className="bg-ivory w-full max-w-lg max-h-[94dvh] sm:max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl">
+        <div className="sticky top-0 z-10 bg-ivory flex items-center justify-between px-5 sm:px-6 h-14 sm:h-16 border-b border-line">
           <h2 className="display text-xl">{title}</h2>
-          <button onClick={onClose} className="text-stone hover:text-ink transition-colors"><X size={18} strokeWidth={1.25} /></button>
+          <button onClick={dismiss} aria-label="close" className="text-stone hover:text-ink transition-colors"><X size={18} strokeWidth={1.25} /></button>
         </div>
         {children}
       </div>
@@ -738,6 +792,7 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
   const [category, setCategory] = useState(editProduct?.category ?? 'Хувцас');
   const [price, setPrice] = useState(editProduct ? String(editProduct.price) : '');
   const [origPrice, setOrigPrice] = useState(editProduct?.original_price ? String(editProduct.original_price) : '');
+  const [dirty, setDirty] = useState(false);
   const [stock, setStock] = useState(editProduct ? String(editProduct.stock) : '');
   // existing images (url) + newly picked files (file); order = display order, first = main
   const [imgFiles, setImgFiles] = useState<{ url?: string; file?: File; preview: string }[]>(() => {
@@ -783,16 +838,6 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
     });
   }
 
-  async function uploadImage(file: File): Promise<string | null> {
-    if (!supabase) return null;
-    const ext = file.name.split('.').pop() ?? 'jpg';
-    const path = `products/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-    const { error } = await supabase.storage.from('product-images').upload(path, file, { cacheControl: '3600', upsert: false });
-    if (error) { console.error('[upload]', error); return null; }
-    const { data } = supabase.storage.from('product-images').getPublicUrl(path);
-    return data.publicUrl;
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!isEdit && !storeId) { setErr(D.createStoreFirst); return; }
@@ -804,8 +849,8 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
     let done = 0, failed = -1;
     if (newCount) setUploadProgress(D.uploadingImg(0, newCount));
     const urls = await mapLimit(imgFiles, 3, async (item, i) => {
-      if (item.url) return item.url;
-      const url = await uploadImage(await shrinkImage(item.file!));
+      if (item.url) return lightenPicture(item.url, 'products');
+      const url = await uploadPicture(item.file!, 'products');
       if (!url && failed < 0) failed = i;
       setUploadProgress(D.uploadingImg(++done, newCount));
       return url;
@@ -825,6 +870,7 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
       });
       setSaving(false);
       if (!ok) { setErr(D.saveFail); return; }
+      void authedPost('/api/products/alert', { productId: editProduct.id }); // back in stock / cheaper → people who saved it
     } else {
       const result = await insertProduct({
         store_id: storeId!,
@@ -843,8 +889,8 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
   }
 
   return (
-    <ModalShell title={isEdit ? D.editProduct : D.addProduct} onClose={onClose}>
-      <form className="p-6 space-y-4" onSubmit={handleSubmit}>
+    <ModalShell title={isEdit ? D.editProduct : D.addProduct} onClose={onClose} unsaved={dirty}>
+      <form className="p-5 sm:p-6 space-y-4" onChange={() => setDirty(true)} onSubmit={handleSubmit}>
         <Field label={`${D.images(imgFiles.length).replace(/\s*\(\d+\)/, '')} (${imgFiles.length}/${MAX_PRODUCT_IMAGES})`}>
           <div className="grid grid-cols-3 gap-2">
             {imgFiles.map((item, i) => (
@@ -928,13 +974,12 @@ async function authHeaders(): Promise<Record<string, string>> {
 }
 
 /* ── Live modal ── */
-function LiveModal({ onClose, products, onStart }: { onClose: () => void; products: DbProduct[]; onStart: () => void }) {
+function LiveModal({ onClose, products, storeId, onStart }: { storeId: string | null; onClose: () => void; products: DbProduct[]; onStart: () => void }) {
   const D = useT().dash;
   const { d } = useI18n();
   const lm = d.dashboard.liveModal;
 
-  type Source = 'browser' | 'external';
-  type SimEntry = { id: string; platform: string; rtmpUrl: string; streamKey: string };
+  type Source = 'browser' | 'encoder' | 'external';
 
   const [step, setStep] = useState<'setup' | 'streaming'>('setup');
   const [source, setSource] = useState<Source>('browser');
@@ -944,41 +989,26 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
   const [externalUrl, setExternalUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [liveId, setLiveId] = useState('');
-  const [cfInputId, setCfInputId] = useState('');
   const [whipUrl, setWhipUrl] = useState('');
-  const [rtmpsUrl, setRtmpsUrl] = useState('');
-  const [rtmpsKey, setRtmpsKey] = useState('');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
-  const [simEntries, setSimEntries] = useState<SimEntry[]>([]);
-  const [simPlatform, setSimPlatform] = useState('youtube');
-  const [simKey, setSimKey] = useState('');
+  const [channelIds, setChannelIds] = useState<string[]>([]);
+  const router = useRouter();
+  const M = useT().multi;
 
   const watchUrl = typeof window !== 'undefined' && liveId ? `${window.location.origin}/live/${liveId}` : '';
-
-  const RTMP_BASES: Record<string, string> = {
-    youtube: 'rtmps://a.rtmps.youtube.com/live2',
-    facebook: 'rtmps://live-api-s.facebook.com:443/rtmp/',
-    tiktok: 'rtmp://push.rtmp.tiktok.com/live/',
-  };
-  const PLATFORM_LABELS: Record<string, string> = { youtube: 'YouTube', facebook: 'Facebook', tiktok: 'TikTok' };
-
-  function addSimEntry() {
-    if (!simKey.trim()) return;
-    setSimEntries(prev => [...prev, {
-      id: Math.random().toString(36).slice(2),
-      platform: simPlatform,
-      rtmpUrl: RTMP_BASES[simPlatform] ?? '',
-      streamKey: simKey.trim(),
-    }]);
-    setSimKey('');
-  }
 
   async function handleStart() {
     if (!title) return;
     setLoading(true); setError('');
 
-    if (source === 'browser') {
+    if (source === 'encoder') {
+      try {
+        const r = await liveApi<{ sessionId: string; failed: { error: string }[] }>('encoder', 'POST', { title, titleKo, productIds: selectedProductIds, channelIds });
+        router.push(`/seller/live/${r.sessionId}`);
+        return;
+      } catch (e) { setError(e instanceof Error ? e.message : D.err); }
+    } else if (source === 'browser') {
       try {
         const res = await fetch('/api/live/create', {
           method: 'POST',
@@ -988,18 +1018,7 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
         if (!res.ok) { const { error: e } = await res.json(); throw new Error(e ?? D.err); }
         const data = await res.json();
         setLiveId(data.sessionId);
-        setCfInputId(data.cfInputId ?? '');
         setWhipUrl(data.whipUrl);
-        setRtmpsUrl(data.rtmpsUrl ?? '');
-        setRtmpsKey(data.rtmpsKey ?? '');
-        // Simulcast only works for OBS/RTMPS broadcasts (Cloudflare limitation)
-        for (const entry of simEntries) {
-          await fetch('/api/live/simulcast', {
-            method: 'POST',
-            headers: await authHeaders(),
-            body: JSON.stringify({ cfInputId: data.cfInputId, platform: entry.platform, rtmpUrl: entry.rtmpUrl, streamKey: entry.streamKey }),
-          });
-        }
         setStep('streaming');
         onStart();
       } catch (e) {
@@ -1009,7 +1028,7 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
       if (!supabase) { setError(D.noSupabase); setLoading(false); return; }
       const { data, error: dbErr } = await supabase
         .from('live_sessions')
-        .insert({ title, title_ko: titleKo || null, status: 'live', stream_url: externalUrl || null, product_ids: selectedProductIds })
+        .insert({ title, title_ko: titleKo || null, status: 'live', store_id: storeId, stream_url: externalUrl || null, product_ids: selectedProductIds })
         .select('id').single();
       if (dbErr) { setError(dbErr.message); setLoading(false); return; }
       setLiveId(data.id);
@@ -1040,8 +1059,6 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
         sessionId={liveId}
         title={title}
         watchUrl={watchUrl}
-        rtmpsUrl={rtmpsUrl}
-        rtmpsKey={rtmpsKey}
         onEnd={() => { onStart(); onClose(); }} // the studio already ended/saved/deleted the live on the server
       />
     );
@@ -1054,20 +1071,15 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
           {/* Source toggle */}
           <div>
             <p className="eyebrow mb-2">{D.source}</p>
-            <div className="grid grid-cols-2 gap-2">
-              {(['browser', 'external'] as Source[]).map(s => (
-                <button key={s} onClick={() => setSource(s)}
-                  className={`py-3 px-4 border text-xs tracking-widest uppercase transition-colors ${source === s ? 'border-ink bg-ink text-ivory' : 'border-line text-stone hover:border-ink hover:text-ink'}`}
-                >
-                  {s === 'browser' ? D.fromWeb : D.external}
+            <div className="space-y-2">
+              {([['browser', M.srcBrowser, M.srcBrowserSub], ['encoder', M.srcMulti, M.srcMultiSub], ['external', D.external, D.externalSub]] as [Source, string, string][]).map(([k, label, sub]) => (
+                <button key={k} type="button" onClick={() => setSource(k)} aria-pressed={source === k}
+                  className={`w-full text-left rounded-xl border p-3.5 transition-colors ${source === k ? 'border-ink bg-paper ring-1 ring-ink' : 'border-line'}`}>
+                  <span className="block text-[14.5px] font-semibold">{label}</span>
+                  <span className="block text-[12.5px] text-stone mt-0.5 leading-snug">{sub}</span>
                 </button>
               ))}
             </div>
-            <p className="text-[11px] text-stone mt-2">
-              {source === 'browser'
-                ? D.fromWebSub
-                : D.externalSub}
-            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -1087,37 +1099,11 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
             </Field>
           )}
 
-          {source === 'browser' && (
+          {source === 'encoder' && (
             <div>
-              <p className="eyebrow mb-2">{D.simulcast}</p>
-              <div className="flex gap-2">
-                <select value={simPlatform} onChange={e => setSimPlatform(e.target.value)}
-                  className="border border-line outline-none px-2 h-9 text-xs bg-transparent appearance-none">
-                  <option value="youtube">YouTube</option>
-                  <option value="facebook">Facebook</option>
-                  <option value="tiktok">TikTok</option>
-                </select>
-                <input value={simKey} onChange={e => setSimKey(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && addSimEntry()}
-                  placeholder="Stream key..." className="flex-1 border border-line focus:border-ink outline-none px-3 h-9 text-xs bg-transparent" />
-                <button type="button" onClick={addSimEntry} disabled={!simKey.trim()}
-                  className="border border-line h-9 px-3 text-xs hover:border-ink transition-colors disabled:opacity-40">
-                  + {D.add}
-                </button>
-              </div>
-              {simEntries.length > 0 && (
-                <div className="mt-2 space-y-1.5">
-                  {simEntries.map(e => (
-                    <div key={e.id} className="flex items-center gap-2 text-xs bg-sand px-3 py-2">
-                      <span className="text-stone w-16 shrink-0">{PLATFORM_LABELS[e.platform]}</span>
-                      <span className="text-mute flex-1 truncate font-mono">{e.streamKey.slice(0, 14)}••••</span>
-                      <button onClick={() => setSimEntries(prev => prev.filter(x => x.id !== e.id))} className="text-mute hover:text-live">✕</button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <p className="text-[11px] text-mute mt-1.5">{D.simHint}</p>
-              <p className="text-[11px] text-live/80 mt-1">{D.simWarn}</p>
+              <p className="eyebrow mb-2">{M.channels}</p>
+              <ChannelPicker on={channelIds} onChange={setChannelIds} />
+              <p className="text-[12.5px] text-stone mt-2">{M.laterOk}</p>
             </div>
           )}
 
@@ -1129,7 +1115,7 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
                   <input type="checkbox" checked={selectedProductIds.includes(p.id)}
                     onChange={e => setSelectedProductIds(prev => e.target.checked ? [...prev, p.id] : prev.filter(id => id !== p.id))}
                     className="w-3.5 h-3.5 shrink-0" />
-                  {p.img_url ? <img src={p.img_url} alt="" className="w-8 h-10 object-cover bg-sand shrink-0" /> : <div className="w-8 h-10 bg-sand shrink-0" />}
+                  {p.img_url ? <img src={thumbOf(p.img_url)} alt="" className="w-8 h-10 object-cover bg-sand shrink-0" /> : <div className="w-8 h-10 bg-sand shrink-0" />}
                   <span className="text-xs truncate flex-1">{p.name}</span>
                   <span className="text-xs text-stone shrink-0">{fmtPrice(p.price)}</span>
                 </label>
@@ -1143,7 +1129,7 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
             className="btn btn-ink w-full h-11 text-xs flex items-center justify-center gap-2 disabled:opacity-50">
             {loading
               ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" />
-              : <><span className="w-1.5 h-1.5 rounded-full bg-live" /> {D.startLive}</>}
+              : <><span className="w-1.5 h-1.5 rounded-full bg-live" /> {source === 'encoder' ? M.prepare : D.startLive}</>}
           </button>
         </div>
       ) : (
@@ -1156,30 +1142,7 @@ function LiveModal({ onClose, products, onStart }: { onClose: () => void; produc
                 {source === 'browser' ? D.cfStreaming : D.registeredLive}
               </p>
             </div>
-            {simEntries.length > 0 && (
-              <div className="flex gap-1 shrink-0">
-                {simEntries.map(e => (
-                  <span key={e.id} className="text-[9px] bg-gold/20 text-ink px-1.5 py-0.5">{PLATFORM_LABELS[e.platform]}</span>
-                ))}
-              </div>
-            )}
           </div>
-
-          {source === 'browser' && whipUrl && (
-            <div>
-              <p className="eyebrow mb-2">{D.camLive}</p>
-              <BrowserStreamer whipUrl={whipUrl} />
-              {rtmpsKey && (
-                <details className="mt-3">
-                  <summary className="text-xs text-stone cursor-pointer hover:text-ink">{D.obsOpt}</summary>
-                  <div className="mt-2 p-3 bg-sand space-y-2 text-xs">
-                    <div><p className="text-mute mb-0.5">RTMP URL</p><code className="text-ink break-all">{rtmpsUrl}</code></div>
-                    <div><p className="text-mute mb-0.5">Stream Key</p><code className="text-ink break-all">{rtmpsKey}</code></div>
-                  </div>
-                </details>
-              )}
-            </div>
-          )}
 
           {source === 'external' && (
             <div className="bg-sand p-4 text-xs space-y-1.5">

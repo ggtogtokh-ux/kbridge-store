@@ -10,7 +10,14 @@ async function guard(req: Request) {
   if (!cf || !db) return { res: NextResponse.json({ error: 'Тохиргоо байхгүй' }, { status: 500 }) };
   const seller = await requireSeller(req, db);
   if ('error' in seller) return { res: NextResponse.json({ error: seller.error }, { status: seller.status }) };
-  return { cf };
+  return { cf, db, seller };
+}
+
+/** The stream must belong to the caller's own store (its id is visible to viewers). */
+async function owns(g: { db: NonNullable<ReturnType<typeof adminClient>>; seller: { role: string; storeId: string | null } }, cfInputId: string) {
+  if (g.seller.role === 'admin') return true;
+  const { data } = await g.db.from('live_sessions').select('store_id').eq('cf_input_id', cfInputId).maybeSingle();
+  return !!data?.store_id && data.store_id === g.seller.storeId;
 }
 
 // POST — add simulcast output (YouTube/Facebook/TikTok)
@@ -19,6 +26,7 @@ export async function POST(req: Request) {
   if ('res' in g) return g.res;
   const { cfInputId, platform, rtmpUrl, streamKey } = await req.json();
   if (!cfInputId || !rtmpUrl || !streamKey) return NextResponse.json({ error: 'cfInputId / rtmpUrl / streamKey дутуу' }, { status: 400 });
+  if (!(await owns(g, String(cfInputId)))) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
 
   const res = await fetch(`${g.cf.base}/${cfInputId}/outputs`, {
     method: 'POST',
@@ -40,6 +48,7 @@ export async function DELETE(req: Request) {
   if ('res' in g) return g.res;
   const { cfInputId, outputId } = await req.json();
   if (!cfInputId || !outputId) return NextResponse.json({ error: 'cfInputId / outputId дутуу' }, { status: 400 });
+  if (!(await owns(g, String(cfInputId)))) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   await fetch(`${g.cf.base}/${cfInputId}/outputs/${outputId}`, { method: 'DELETE', headers: g.cf.headers });
   return NextResponse.json({ ok: true });
 }

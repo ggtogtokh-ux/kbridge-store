@@ -1,5 +1,6 @@
 import { NextResponse, after } from 'next/server';
 import { notifyLiveStarted } from '@/lib/liveNotify';
+import { closeEncoder, endedRow, type EncoderSession } from '@/lib/encoderServer';
 import { adminClient, cfConfig, cfErrorMessage, requireSeller } from '@/lib/liveServer';
 
 export async function POST(req: Request) {
@@ -19,8 +20,14 @@ export async function POST(req: Request) {
 
   // 0. One live per store: end this store's previous lives that were never closed
   if (seller.storeId) {
-    const { data: stale } = await db.from('live_sessions').select('*').eq('store_id', seller.storeId).eq('status', 'live');
-    for (const row of stale ?? []) {
+    const { data: all } = await db.from('live_sessions').select('*').eq('store_id', seller.storeId).in('status', ['live', 'upcoming']);
+    for (const row of (all ?? []).filter((r) => r.source === 'encoder') as EncoderSession[]) {
+      await closeEncoder(cf, row);
+      if (row.signal_at) await db.from('live_sessions').update(endedRow(row)).eq('id', row.id);
+      else await db.from('live_sessions').delete().eq('id', row.id);
+    }
+    const stale = (all ?? []).filter((r) => r.source !== 'encoder' && r.status === 'live');
+    for (const row of stale) {
       if (row.cf_input_id) {
         await fetch(`${cf.base}/${row.cf_input_id}`, {
           method: 'PUT', headers: cf.headers,
@@ -28,7 +35,7 @@ export async function POST(req: Request) {
         }).catch(() => {});
       }
     }
-    if (stale?.length) {
+    if (stale.length) {
       await db.from('live_sessions').update({ status: 'replay', ended_at: new Date().toISOString() })
         .in('id', stale.map((r) => r.id));
     }

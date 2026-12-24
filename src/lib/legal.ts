@@ -82,7 +82,7 @@ export const shipping: Record<Lang, LegalDoc> = {
   mn: {
     eyebrow: 'Мэдээлэл', title: 'Хүргэлт & Буцаалт',
     sections: [
-      { h: 'Хүргэлтийн нөхцөл', rows: [['Улаанбаатар хот', '24 цагийн дотор · Үнэгүй (200,000₮-өөс дээш)'], ['Орон нутаг', '2–4 ажлын өдөр · 5,000–8,000₮'], ['Яаралтай хүргэлт (УБ)', 'Ижил өдрийн дотор · 15,000₮'], ['Хүргэлтийн цаг', 'Даваа–Бямба 09:00–21:00']], note: 'Захиалга баталгаажсаны дараа утасны дугаарт мессеж ирнэ. Хүргэлтийн явцыг мессежээр мэдэгдэнэ.' },
+      { h: 'Хүргэлтийн нөхцөл', rows: [['Улаанбаатар хот', '24 цагийн дотор'], ['Орон нутаг', '2–4 ажлын өдөр'], ['Хүргэлтийн төлбөр', 'Дэлгүүр бүр өөрөө тогтооно. Барааны хуудас болон сагсанд харагдана'], ['Хүргэлтийн цаг', 'Даваа–Бямба 09:00–21:00']], note: 'Хүргэлтийн явцыг "Захиалга хянах" хуудас болон профайлаасаа харна. Мэдэгдэл асаасан бол утсанд тань мэдэгдэл ирнэ.' },
       { h: 'Буцаалтын нөхцөл', rows: [['Буцаах хугацаа', 'Хүлээн авснаас хойш 7 хоногийн дотор'], ['Нөхцөл', 'Шошго, сав баглаа бүрэн байх, ашиглагдаагүй байх'], ['Буцаах арга', 'Манай менежерт холбогдоод бараагаа буцаана уу'], ['Мөнгө буцаах хугацаа', 'Бараа хүлээн авснаас хойш 3–5 ажлын өдөр']] },
       { h: 'Буцаах боломжгүй бараа', list: ['Хэрэглэгдсэн буюу угаагдсан бараа', 'Шошго тасарсан, сав баглаа гэмтсэн бараа', 'Дотор хувцас, арьс арчилгааны бүтээгдэхүүн', 'Лайв захиалгын хямдруулсан үнийн бараа (тусгай нөхцөл)'] },
     ],
@@ -91,7 +91,7 @@ export const shipping: Record<Lang, LegalDoc> = {
   ko: {
     eyebrow: '안내', title: '배송 & 반품',
     sections: [
-      { h: '배송 안내', rows: [['울란바토르 시내', '24시간 이내 · 무료 (200,000₮ 이상)'], ['지방', '영업일 기준 2–4일 · 5,000–8,000₮'], ['당일 특급 배송 (울란바토르)', '당일 배송 · 15,000₮'], ['배송 시간', '월–토 09:00–21:00']], note: '주문이 확인되면 휴대폰으로 문자가 발송되며, 배송 진행 상황도 문자로 안내해 드립니다.' },
+      { h: '배송 안내', rows: [['울란바토르 시내', '24시간 이내'], ['지방', '영업일 기준 2–4일'], ['배송비', '스토어별로 다르며 상품 페이지와 장바구니에 표시됩니다'], ['배송 시간', '월–토 09:00–21:00']], note: '배송 현황은 "주문 조회" 페이지와 내 정보에서 확인할 수 있습니다. 알림을 켜면 휴대폰으로 알려드립니다.' },
       { h: '반품 안내', rows: [['반품 기간', '수령 후 7일 이내'], ['조건', '택과 포장이 온전하고 사용하지 않은 상품'], ['반품 방법', '담당 매니저에게 연락 후 반품해 주세요'], ['환불 기간', '상품 회수 후 영업일 기준 3–5일']] },
       { h: '반품 불가 상품', list: ['사용했거나 세탁한 상품', '택이 제거되었거나 포장이 훼손된 상품', '속옷 및 스킨케어 제품', '라이브 특가 할인 상품 (별도 조건)'] },
     ],
@@ -100,7 +100,7 @@ export const shipping: Record<Lang, LegalDoc> = {
   en: {
     eyebrow: 'Info', title: 'Shipping & Returns',
     sections: [
-      { h: 'Shipping', rows: [['Ulaanbaatar', 'Within 24 hours · Free (over 200,000₮)'], ['Countryside', '2–4 business days · 5,000–8,000₮'], ['Express (Ulaanbaatar)', 'Same day · 15,000₮'], ['Delivery hours', 'Mon–Sat 09:00–21:00']], note: 'You will receive a text message once your order is confirmed, and delivery updates by text.' },
+      { h: 'Shipping', rows: [['Ulaanbaatar', 'Within 24 hours'], ['Countryside', '2–4 business days'], ['Delivery fee', 'Set by each store and shown on the product page and in the cart'], ['Delivery hours', 'Mon–Sat 09:00–21:00']], note: 'Follow your delivery on the "Track order" page or in your profile. Turn on notifications to get updates on your phone.' },
       { h: 'Returns', rows: [['Return window', 'Within 7 days of receipt'], ['Condition', 'Unused, with tags and packaging intact'], ['How to return', 'Contact our manager to arrange the return'], ['Refund time', '3–5 business days after we receive the item']] },
       { h: 'Non-returnable items', list: ['Used or washed items', 'Items with removed tags or damaged packaging', 'Underwear and skincare products', 'Discounted live-sale items (special terms)'] },
     ],

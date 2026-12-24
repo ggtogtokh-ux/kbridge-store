@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { X } from 'lucide-react';
+import { useBackClose } from '@/lib/useBackClose';
 import { fmtPrice, type Product } from '@/lib/catalog';
 import { useT } from '@/lib/tx';
 
@@ -38,16 +39,17 @@ export default function OptionPicker({ p, value, onChange, warn }: { p: HasOptio
 /** Bottom sheet shown when a product with options is added from a list, live or replay. */
 export function OptionSheet({ p, price, onClose, onDone }: { p: Product; price: number; onClose: () => void; onDone: (c: Choice) => void }) {
   const x = useT();
+  const dismiss = useBackClose(true, onClose);
   const [c, setC] = useState<Choice>({});
   const [warn, setWarn] = useState(false);
   return (
     <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label={p.name}>
-      <div className="absolute inset-0 bg-ink/50" onClick={onClose} />
+      <div className="absolute inset-0 bg-ink/50" onClick={dismiss} />
       <div className="relative bg-ivory text-ink w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 pb-[calc(20px+env(safe-area-inset-bottom))] max-h-[85vh] overflow-y-auto">
         <div className="flex items-center gap-3 mb-5">
           <img src={p.img} alt="" className="w-14 h-14 rounded-lg object-cover bg-sand shrink-0" />
           <div className="flex-1 min-w-0"><p className="text-[14.5px] font-medium truncate">{p.name}</p><p className="text-[15px] font-bold tabular-nums">{fmtPrice(price)}</p></div>
-          <button onClick={onClose} aria-label={x.common.close} className="p-2 -mr-2 self-start"><X size={20} /></button>
+          <button onClick={dismiss} aria-label={x.common.close} className="p-2 -mr-2 self-start"><X size={20} /></button>
         </div>
         <OptionPicker p={p} value={c} onChange={setC} warn={warn} />
         <button onClick={() => (needsChoice(p, c) ? setWarn(true) : onDone(c))} className="mt-6 w-full h-12 rounded-full bg-ink text-ivory text-[14.5px] font-semibold">{x.live.addCart}</button>

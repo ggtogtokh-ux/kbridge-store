@@ -46,7 +46,7 @@ export async function requireSeller(req: Request, db: SupabaseClient): Promise<S
     db.from('stores').select('id').eq('owner_id', user.id).order('created_at', { ascending: true }).limit(1).maybeSingle(),
   ]);
   const role = (profile?.role as string) ?? 'buyer';
-  if (role !== 'admin' && !store) return { error: 'Лайв эхлүүлэх эрхгүй байна (дэлгүүр бүртгэлгүй)', status: 403 };
+  if (role !== 'admin' && (role !== 'seller' || !store)) return { error: 'Лайв эхлүүлэх эрхгүй байна (дэлгүүр бүртгэлгүй)', status: 403 };
 
   return { userId: user.id, role, storeId: (store?.id as string) ?? null };
 }

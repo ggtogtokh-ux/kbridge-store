@@ -9,18 +9,17 @@ import { InstagramIcon, FacebookIcon, FACEBOOK_URL, INSTAGRAM_URL } from '@/comp
 export default function ContactPage() {
   const x = useT();
   const C = x.contact;
-  const [form, setForm] = useState({ name: '', email: '', message: '' });
+  const [form, setForm] = useState({ name: '', email: '', phone: '', message: '', website: '' });
   const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.name || !form.message) return;
-    // keep a copy on the site (no email service needed) …
-    fetch('/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) }).catch(() => {});
-    // … and let the visitor send it from their own email app
-    openMail(x.mail.contactSubject(form.name), [[C.name.replace(' *', ''), form.name], [C.email, form.email]], form.message);
+    if (!form.name || !form.message || !(form.email || form.phone)) return;
+    setState('sending');
+    const res = await fetch('/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) }).catch(() => null);
+    if (!res?.ok) { setState('error'); return; }
     setState('done');
-    setForm({ name: '', email: '', message: '' });
+    setForm({ name: '', email: '', phone: '', message: '', website: '' });
   }
 
   const inputCls = 'w-full border border-line focus:border-ink outline-none px-4 h-11 text-sm bg-transparent transition-colors';
@@ -36,8 +35,7 @@ export default function ContactPage() {
           {state === 'done' ? (
             <div className="border border-line py-14 text-center">
               <p className="display text-2xl mb-2">{C.sentTitle}</p>
-              <p className="text-sm text-stone">{x.mail.opened}</p>
-              <p className="text-xs text-mute mt-2">{x.mail.noApp}</p>
+              <p className="text-sm text-stone">{C.sentSub}</p>
               <button onClick={() => setState('idle')} className="btn btn-line mt-6 h-10 px-6 text-xs">{C.again}</button>
             </div>
           ) : (
@@ -53,6 +51,12 @@ export default function ContactPage() {
                 </div>
               </div>
               <div>
+                <label className="eyebrow block mb-2">{C.phone}</label>
+                <input type="tel" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} className={inputCls} />
+                <p className="text-xs text-stone mt-1.5">{x.inbox.contactHint}</p>
+              </div>
+              <input tabIndex={-1} aria-hidden="true" autoComplete="off" value={form.website} onChange={e => setForm(f => ({ ...f, website: e.target.value }))} className="hidden" />
+              <div>
                 <label className="eyebrow block mb-2">{C.msg}</label>
                 <textarea
                   required
@@ -64,11 +68,11 @@ export default function ContactPage() {
                 />
               </div>
               {state === 'error' && (
-                <p className="text-xs text-live">{C.err}</p>
+                <p className="text-xs text-live">{C.err} <button type="button" className="underline" onClick={() => openMail(x.mail.contactSubject(form.name), [[C.name.replace(' *', ''), form.name], [C.email, form.email], [C.phone, form.phone]], form.message)}>{x.inbox.byMail}</button></p>
               )}
               <button
                 type="submit"
-                disabled={state === 'sending' || !form.name || !form.message}
+                disabled={state === 'sending' || !form.name || !form.message || !(form.email || form.phone)}
                 className="btn btn-ink h-12 px-8 flex items-center gap-2 disabled:opacity-50"
               >
                 {state === 'sending'

@@ -39,21 +39,21 @@ export default function TrackPage() {
   }
 
   return (
-    <div className="container-lux pt-14 md:pt-20 pb-32 max-w-2xl">
+    <div className="container-lux pt-6 md:pt-20 pb-32 max-w-2xl">
       <span className="eyebrow">{T.eyebrow}</span>
-      <h1 className="display text-[52px] md:text-[72px] mt-3 mb-12">{T.title}</h1>
+      <h1 className="display text-[36px] md:text-[72px] mt-2 md:mt-3 mb-6 md:mb-12">{T.title}</h1>
 
-      <form onSubmit={handleSearch} className="flex gap-3 mb-12">
-        <div className="flex-1 flex items-center border border-line focus-within:border-ink transition-colors">
+      <form onSubmit={handleSearch} className="flex gap-2 mb-10">
+        <div className="flex-1 min-w-0 flex items-center border border-line focus-within:border-ink transition-colors">
           <Search size={16} className="ml-4 text-mute shrink-0" />
           <input
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder={T.ph}
-            className="flex-1 bg-transparent px-3 py-3 text-sm outline-none placeholder:text-mute"
+            className="flex-1 min-w-0 bg-transparent px-3 py-3 text-sm outline-none placeholder:text-mute"
           />
         </div>
-        <button type="submit" disabled={loading || !query.trim()} className="btn btn-ink h-12 px-6 text-xs disabled:opacity-50">
+        <button type="submit" disabled={loading || !query.trim()} className="btn btn-ink h-12 px-5! shrink-0 text-xs disabled:opacity-50">
           {loading ? <span className="w-4 h-4 border-2 border-ivory/30 border-t-ivory rounded-full animate-spin" /> : x.common.search}
         </button>
       </form>
