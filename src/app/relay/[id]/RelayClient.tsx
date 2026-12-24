@@ -26,6 +26,9 @@ export default function RelayClient({ id }: { id: string }) {
   const rec = useRef<Recorder | null>(null);
   const over = useRef(false);
 
+  // nothing for the browser to translate
+  useEffect(() => { document.documentElement.lang = 'en'; document.documentElement.translate = false; }, []);
+
   // the live's picture, with sound
   useEffect(() => { if (videoRef.current) videoRef.current.muted = false; }, [videoRef]);
 
@@ -66,7 +69,7 @@ export default function RelayClient({ id }: { id: string }) {
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-black">
+    <div translate="no" className="notranslate fixed inset-0 z-[9999] bg-black">
       <video
         ref={videoRef} autoPlay playsInline
         onResize={(e) => { const v = e.currentTarget; if (v.videoWidth) setFit(v.videoHeight >= v.videoWidth ? 'cover' : 'contain'); }}
