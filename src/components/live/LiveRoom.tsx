@@ -819,7 +819,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
         <ChevronLeft size={14} /> {t.all}
       </Link>
 
-      <div className="grid gap-6 lg:gap-8 lg:grid-cols-[minmax(0,440px)_1fr] xl:grid-cols-[minmax(0,440px)_1fr_340px]">
+      <div className="grid gap-6 lg:gap-8 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,440px)_minmax(0,1fr)_340px]">
         {/* ───── STREAM ───── */}
         <div ref={containerRef} className="relative aspect-[9/16] max-h-[calc(100svh-var(--nav-h)-var(--bar-h))] w-full mx-auto bg-ink overflow-hidden [&:fullscreen]:max-h-screen [&:fullscreen]:aspect-auto [&:fullscreen]:h-screen">
           <VideoPlayer src={live.streamUrl} poster={live.img} isLive={isLive} externalMuted={muted} />
@@ -864,14 +864,6 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
               </button>
             </div>
           )}
-          {live.status === 'replay' && (
-            <button className="absolute inset-0 flex items-center justify-center text-ivory group" aria-label={t.play}>
-              <span className="w-20 h-20 rounded-full border border-ivory/70 flex items-center justify-center group-hover:bg-ivory/10 transition-colors">
-                <Play size={26} strokeWidth={1.25} className="ml-1" />
-              </span>
-            </button>
-          )}
-
           {/* pinned message overlay — visible on video for everyone */}
           {pinnedChat && isLive && (
             <div className="absolute top-[4.5rem] inset-x-3 bg-gold/95 text-ink px-3 py-2 flex items-start gap-2 fade-up">

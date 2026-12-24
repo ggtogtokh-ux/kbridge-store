@@ -6,6 +6,7 @@ import { fetchProductsByIds, type DbProduct } from '@/lib/db';
 import { dbToProduct } from '@/lib/productUtils';
 import LiveRoom from '@/components/live/LiveRoom';
 import LiveFeed from '@/components/live/LiveFeed';
+import ReplayRoom from '@/components/live/ReplayRoom';
 import { supabase } from '@/lib/auth';
 import { mapLiveRow, withHosts } from '@/lib/liveSessions';
 
@@ -87,6 +88,7 @@ export default function LiveClient({ id }: { id: string }) {
     );
   }
 
+  if (live.status === 'replay') return <ReplayRoom live={live} items={items} />;
   if (isPhone) return <LiveFeed initial={live} initialItems={items} />;
 
   const others = lives.filter((l) => l.status === 'live' && l.id !== id);

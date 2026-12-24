@@ -205,6 +205,11 @@ const mn = {
     placeholder: 'Бараа ямар байсан бэ? (заавал биш)', submit: 'Илгээх', photo: 'Зураг нэмэх', thanks: 'Баярлалаа! Үнэлгээ нийтлэгдлээ.',
     count: (n: number) => `${n} үнэлгээ`, verified: 'Худалдан авсан', err: 'Илгээж чадсангүй', del: 'Устгах', pick: 'Од сонгоно уу',
   },
+  player: {
+    play: 'Тоглуулах', pause: 'Түр зогсоох', back: '10 секунд ухраах', fwd: '10 секунд урагшлуулах', seek: 'Бичлэг гүйлгэх',
+    mute: 'Дуу хаах / нээх', volume: 'Дууны хэмжээ', speed: 'Хурд', full: 'Бүтэн дэлгэц',
+    processing: 'Бичлэгийг бэлдэж байна', processingSub: 'Дөнгөж хадгалсан бичлэг хэдэн минутын дараа бэлэн болно. Бэлэн болмогц өөрөө нээгдэнэ.',
+  },
   notFound: { title: 'Хуудас олдсонгүй', sub: 'Та хайж буй хуудас устгагдсан, нэр нь өөрчлөгдсөн эсвэл байхгүй байна.' },
 };
 
@@ -409,6 +414,11 @@ const ko: X = {
     placeholder: '상품은 어땠나요? (선택)', submit: '등록', photo: '사진 추가', thanks: '감사합니다! 리뷰가 등록됐어요.',
     count: (n: number) => `리뷰 ${n}개`, verified: '구매 인증', err: '등록하지 못했어요', del: '삭제', pick: '별점을 선택하세요',
   },
+  player: {
+    play: '재생', pause: '일시정지', back: '10초 뒤로', fwd: '10초 앞으로', seek: '재생 위치',
+    mute: '음소거 전환', volume: '볼륨', speed: '재생 속도', full: '전체 화면',
+    processing: '영상을 준비하고 있어요', processingSub: '방금 저장한 영상은 몇 분 뒤에 볼 수 있어요. 준비되면 자동으로 열려요.',
+  },
   notFound: { title: '페이지를 찾을 수 없습니다', sub: '찾으시는 페이지가 삭제되었거나 주소가 변경되었습니다.' },
 };
 
@@ -610,6 +620,11 @@ const en: X = {
     title: 'Reviews', none: 'No reviews yet', write: 'Write a review', done: 'Reviewed',
     placeholder: 'How was it? (optional)', submit: 'Submit', photo: 'Add photo', thanks: 'Thank you! Your review is live.',
     count: (n: number) => `${n} reviews`, verified: 'Verified purchase', err: "Couldn't submit", del: 'Delete', pick: 'Pick a rating',
+  },
+  player: {
+    play: 'Play', pause: 'Pause', back: 'Back 10 seconds', fwd: 'Forward 10 seconds', seek: 'Seek',
+    mute: 'Mute / unmute', volume: 'Volume', speed: 'Speed', full: 'Full screen',
+    processing: 'Preparing the video', processingSub: 'A live that was just saved is ready in a few minutes. It will open by itself.',
   },
   notFound: { title: 'Page not found', sub: "The page you're looking for was removed, renamed or doesn't exist." },
 };
