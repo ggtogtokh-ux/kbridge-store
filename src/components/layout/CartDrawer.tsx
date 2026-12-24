@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useT } from '@/lib/tx';
 import Link from 'next/link';
-import { X, Minus, Plus, Check, ChevronLeft } from 'lucide-react';
+import { X, Minus, Plus, Check, ChevronLeft, Heart, ShoppingCart } from 'lucide-react';
 import { useCart } from '@/lib/cart';
 import { useBackClose } from '@/lib/useBackClose';
 import { thumbOf } from '@/lib/img';
@@ -15,9 +15,12 @@ import { useCoupons } from '@/lib/coupons';
 import CouponPicker from '@/components/ui/CouponPicker';
 import QPayPay from '@/components/ui/QPayPay';
 import { useMyProfile, rememberCheckout } from '@/lib/profile';
+import { isWishlisted, toggleWishlist, useWishlist } from '@/lib/wishlist';
+import SavedRows from '@/components/product/SavedRows';
 
 export default function CartDrawer() {
-  const { open, setOpen, lines, total, setQty, remove, clear } = useCart();
+  const { open, setOpen, tab, setTab, lines, count, total, setQty, remove, clear } = useCart();
+  const saved = useWishlist()?.length ?? 0;
   const { d } = useI18n();
   const { user } = useAuth();
   const c = d.cart;
@@ -119,6 +122,19 @@ export default function CartDrawer() {
           </button>
         </div>
 
+        {/* in the cart | saved */}
+        {step === 'cart' && (
+          <div role="tablist" className="flex border-b border-line shrink-0">
+            {([['cart', x.wish.tabCart, count, ShoppingCart], ['saved', x.wish.tabSaved, saved, Heart]] as const).map(([k, label, n, Icon]) => (
+              <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+                className={`flex-1 h-12 flex items-center justify-center gap-1.5 text-[14px] border-b-2 -mb-px transition-colors ${tab === k ? 'border-ink font-semibold' : 'border-transparent text-stone'}`}>
+                <Icon size={16} className={k === 'saved' && n > 0 ? 'fill-live text-live' : ''} /> {label} {n > 0 && <span className="text-[12.5px] font-normal tabular-nums">{n}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+        {step === 'cart' && tab === 'saved' && <SavedRows onLeave={() => setOpen(false)} />}
+
         {/* DONE */}
         {step === 'done' && (
           <div className="flex-1 flex flex-col items-center justify-center text-center px-10 gap-4">
@@ -180,12 +196,13 @@ export default function CartDrawer() {
         )}
 
         {/* CART */}
-        {step === 'cart' && (
+        {step === 'cart' && tab === 'cart' && (
           lines.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center px-10">
               <p className="display text-3xl mb-3">{c.empty}</p>
               <p className="text-sm text-stone mb-8">{c.emptySub}</p>
               <Link href="/live" onClick={() => setOpen(false)} className="btn btn-ink">{c.watchLive}</Link>
+              {saved > 0 && <button type="button" onClick={() => setTab('saved')} className="mt-5 text-[14px] underline underline-offset-4">{x.wish.seeSaved(saved)}</button>}
             </div>
           ) : (
             <ul className="flex-1 overflow-y-auto px-5 sm:px-8 divide-y divide-line">
@@ -210,7 +227,10 @@ export default function CartDrawer() {
                       </div>
                       <span className="text-sm tabular-nums">{fmtPrice(priceOf(i) * l.qty)}</span>
                     </div>
-                    <button onClick={() => remove(l.key)} className="self-start text-[11px] text-stone underline underline-offset-4 mt-3">{c.remove}</button>
+                    <div className="flex gap-5 mt-1.5 text-[12px] text-stone">
+                      <button type="button" onClick={() => { if (!isWishlisted(l.productId)) toggleWishlist(l.productId); remove(l.key); }} className="py-1.5 underline underline-offset-4">{x.wish.later}</button>
+                      <button type="button" onClick={() => remove(l.key)} className="py-1.5 underline underline-offset-4">{c.remove}</button>
+                    </div>
                   </div>
                 </li>
               ))}
@@ -219,7 +239,7 @@ export default function CartDrawer() {
         )}
 
         {/* FOOTER */}
-        {step !== 'done' && step !== 'qpay' && lines.length > 0 && (
+        {step !== 'done' && step !== 'qpay' && lines.length > 0 && (step === 'form' || tab === 'cart') && (
           <div className="border-t border-line px-5 sm:px-8 pt-5 pb-[calc(20px+env(safe-area-inset-bottom))] space-y-4">
             <div className="flex justify-between items-baseline">
               <span className="eyebrow text-ink">{c.total}</span>

@@ -161,8 +161,8 @@ export default function AccountPage() {
           <Link href="/dashboard" className="bg-ink text-ivory rounded-2xl p-4 flex items-center gap-3 active:scale-[0.99] transition-transform">
             <span className="w-10 h-10 rounded-full bg-live flex items-center justify-center shrink-0"><Store size={18} /></span>
             <span className="flex-1">
-              <span className="block text-[15px] font-semibold">{A.myStore}</span>
-              <span className="block text-[12px] text-ivory/60">{A.myStoreSub}</span>
+              <span className="block text-[15px] font-semibold">{user.role === 'admin' ? A.adminPanel : A.myStore}</span>
+              <span className="block text-[12px] text-ivory/60">{user.role === 'admin' ? A.adminPanelSub : A.myStoreSub}</span>
             </span>
             <ChevronRight size={18} className="text-ivory/60" />
           </Link>

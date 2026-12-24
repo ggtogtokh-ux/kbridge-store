@@ -244,18 +244,18 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Tabs — stay under the top bar while scrolling */}
-        <div className="sticky top-[var(--nav-h)] z-20 -mx-5 px-5 md:mx-0 md:px-0 bg-ivory/95 backdrop-blur border-b border-line mb-6 md:mb-10">
-          <div className="flex gap-1 overflow-x-auto no-scrollbar py-2">
+        {/* Tabs — phones: all of them in a grid (nothing hidden off-screen); larger: a row that stays under the top bar */}
+        <div className="md:sticky md:top-[var(--nav-h)] z-20 md:bg-ivory/95 md:backdrop-blur md:border-b border-line mb-6 md:mb-10">
+          <div className="grid grid-cols-3 gap-2 md:flex md:gap-1 md:overflow-x-auto no-scrollbar md:py-2">
             {tabs.map(([key, icon, label]) => (
               <button
                 key={key}
                 ref={(el) => { if (el && tab === key && el.parentElement && el.parentElement.dataset.at !== `${key}${todo.orders}`) { const box = el.parentElement; box.dataset.at = `${key}${todo.orders}`; box.scrollLeft = el.offsetLeft - (box.clientWidth - el.clientWidth) / 2; } }}
                 onClick={() => { setTab(key); window.history.replaceState(window.history.state, '', `/dashboard?tab=${key}`); }}
-                className={`shrink-0 h-10 px-3.5 rounded-full flex items-center gap-1.5 text-[13.5px] whitespace-nowrap transition-colors ${tab === key ? 'bg-ink text-ivory' : 'text-stone hover:text-ink'}`}
+                className={`relative min-w-0 md:shrink-0 h-14 md:h-10 px-1 md:px-3.5 rounded-xl md:rounded-full flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 text-[12.5px] md:text-[13.5px] md:whitespace-nowrap border md:border-0 transition-colors ${tab === key ? 'bg-ink text-ivory border-ink font-medium' : 'text-ink md:text-stone bg-paper md:bg-transparent border-line hover:text-ink'}`}
               >
-                {icon} {label}
-                {(todo[key] ?? 0) > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-live text-ivory text-[10.5px] font-bold flex items-center justify-center">{todo[key]}</span>}
+                {icon} <span className="max-w-full truncate">{label}</span>
+                {(todo[key] ?? 0) > 0 && <span className="absolute top-1 right-1 md:static min-w-[18px] h-[18px] px-1 rounded-full bg-live text-ivory text-[10.5px] font-bold flex items-center justify-center">{todo[key]}</span>}
               </button>
             ))}
           </div>

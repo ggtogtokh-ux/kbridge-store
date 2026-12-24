@@ -41,7 +41,7 @@ export default function Navbar() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQ, setSearchQ] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
-  const { count, setOpen: openCart } = useCart();
+  const { count, setOpen: openCart, openSaved } = useCart();
   const { d, lang } = useI18n();
   const x = useT();
   const { user } = useAuth();
@@ -150,9 +150,9 @@ export default function Navbar() {
                 )}
               </Link>
             )}
-            <Link href="/wishlist" aria-label={x.wish.title} title={x.wish.title} className="hidden lg:flex items-center gap-1 p-2 text-stone hover:text-ink transition-colors">
+            <button type="button" onClick={openSaved} aria-label={x.wish.title} title={x.wish.title} className="hidden lg:flex items-center gap-1 p-2 text-stone hover:text-ink transition-colors">
               <Heart size={18} strokeWidth={1.25} className={saved > 0 ? 'fill-live text-live' : ''} />{saved > 0 && <span className="text-[12px] tabular-nums">{saved}</span>}
-            </Link>
+            </button>
             {user ? (
               <Link href="/account" aria-label={d.nav.account} className="hidden lg:flex p-2 text-stone hover:text-ink transition-colors">
                 {user.avatar

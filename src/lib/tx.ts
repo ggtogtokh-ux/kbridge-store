@@ -48,7 +48,7 @@ const mn = {
     switchNet: (d: string) => `WebRTC холболт тогтоогдсонгүй (${d}). Wi-Fi ↔ мобайл дата сольж дахин оролдоно уу.`,
   },
   account: {
-    seller: 'Худалдагч', admin: 'Админ', myStore: 'Миний дэлгүүр', myStoreSub: 'Бараа, захиалга удирдах · Лайв эхлүүлэх',
+    seller: 'Худалдагч', admin: 'Админ', adminPanel: 'Админ удирдлага', adminPanelSub: 'Дэлгүүр, хэрэглэгч, захиалга, өргөдөл · Лайв эхлүүлэх', myStore: 'Миний дэлгүүр', myStoreSub: 'Бараа, захиалга удирдах · Лайв эхлүүлэх',
     orderStatus: 'Захиалгын төлөв', allN: (n: number) => `Бүгд (${n})`, liveNow: 'Одоо лайв', orders: 'Захиалгууд', saved: 'Хадгалсан',
     noOrders: 'Захиалга байхгүй байна', noOrdersFilter: 'Энэ төлөвт захиалга алга', watchLive: 'Лайв үзэх',
     savedEmpty: 'Дуртай бараагаа ♡ тэмдгээр хадгалаарай', track: 'Захиалга хянах', shipping: 'Хүргэлтийн нөхцөл',
@@ -301,6 +301,7 @@ const mn = {
   wish: {
     title: 'Хадгалсан бараа', saved: 'Хадгаллаа', see: 'Харах', empty: 'Хадгалсан бараа алга', emptySub: 'Таалагдсан барааныхаа ♡ дээр дарвал энд хадгалагдана.',
     loginHint: 'Нэвтэрвэл хадгалсан бараа тань өөр утсан дээр ч харагдана.', login: 'Нэвтрэх',
+    tabCart: 'Сагсалсан', tabSaved: 'Хадгалсан', toCart: 'Сагслах', added: 'Сагсаллаа', inCart: (n: number) => `Сагсанд ${n}`, later: 'Дараа авах', seeSaved: (n: number) => `Хадгалсан ${n} бараагаа харах`,
   },
   share: {
     title: 'Лайваа хуваалцах', studio: 'Эхлээд линкээ хуваалцах', close: 'Хаах', copy: 'Хуулах', copied: 'Хуулсан', more: 'Бусад', copyByHand: 'Хуулж авна уу:',
@@ -359,7 +360,7 @@ const ko: X = {
     switchNet: (d) => `WebRTC 연결 실패 (${d}). Wi-Fi ↔ 모바일 데이터를 바꿔 다시 시도하세요.`,
   },
   account: {
-    seller: '셀러', admin: '관리자', myStore: '내 스토어', myStoreSub: '상품·주문 관리 · 라이브 시작',
+    seller: '셀러', admin: '관리자', adminPanel: '관리자 페이지', adminPanelSub: '스토어 · 회원 · 주문 · 입점 신청 관리', myStore: '내 스토어', myStoreSub: '상품·주문 관리 · 라이브 시작',
     orderStatus: '주문 현황', allN: (n) => `전체 (${n})`, liveNow: '지금 라이브', orders: '주문내역', saved: '찜',
     noOrders: '주문 내역이 없습니다', noOrdersFilter: '해당 상태의 주문이 없습니다', watchLive: '라이브 보기',
     savedEmpty: '마음에 드는 상품을 ♡로 저장하세요', track: '주문 조회', shipping: '배송 안내',
@@ -612,6 +613,7 @@ const ko: X = {
   wish: {
     title: '찜한 상품', saved: '찜했습니다', see: '보기', empty: '찜한 상품이 없습니다', emptySub: '마음에 드는 상품의 ♡를 누르면 여기에 저장됩니다.',
     loginHint: '로그인하면 다른 기기에서도 찜한 상품을 볼 수 있습니다.', login: '로그인',
+    tabCart: '장바구니', tabSaved: '찜', toCart: '담기', added: '담았습니다', inCart: (n) => `장바구니 ${n}개`, later: '나중에 구매', seeSaved: (n) => `찜한 상품 ${n}개 보기`,
   },
   share: {
     title: '라이브 공유', studio: '먼저 링크 공유하기', close: '닫기', copy: '복사', copied: '복사됨', more: '더보기', copyByHand: '복사하세요:',
@@ -668,7 +670,7 @@ const en: X = {
     switchNet: (d) => `WebRTC connection failed (${d}). Switch Wi-Fi ↔ mobile data and retry.`,
   },
   account: {
-    seller: 'Seller', admin: 'Admin', myStore: 'My store', myStoreSub: 'Manage products & orders · Go live',
+    seller: 'Seller', admin: 'Admin', adminPanel: 'Admin panel', adminPanelSub: 'Stores, users, orders, applications · Go live', myStore: 'My store', myStoreSub: 'Manage products & orders · Go live',
     orderStatus: 'Order status', allN: (n) => `All (${n})`, liveNow: 'Live now', orders: 'Orders', saved: 'Saved',
     noOrders: 'No orders yet', noOrdersFilter: 'No orders with this status', watchLive: 'Watch live',
     savedEmpty: 'Save products you love with ♡', track: 'Track order', shipping: 'Shipping info',
@@ -921,6 +923,7 @@ const en: X = {
   wish: {
     title: 'Saved items', saved: 'Saved', see: 'View', empty: 'Nothing saved yet', emptySub: 'Tap ♡ on a product you like and it appears here.',
     loginHint: 'Sign in to see your saved items on other devices too.', login: 'Sign in',
+    tabCart: 'In cart', tabSaved: 'Saved', toCart: 'Add to cart', added: 'Added', inCart: (n) => `${n} in cart`, later: 'Save for later', seeSaved: (n) => `See ${n} saved item${n > 1 ? 's' : ''}`,
   },
   share: {
     title: 'Share your live', studio: 'Share the link first', close: 'Close', copy: 'Copy', copied: 'Copied', more: 'More', copyByHand: 'Copy this:',

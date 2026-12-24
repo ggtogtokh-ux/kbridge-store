@@ -24,6 +24,10 @@ type CartCtx = {
   total: number;
   open: boolean;
   setOpen: (v: boolean) => void;
+  /** which side of the cart window is showing */
+  tab: 'cart' | 'saved';
+  setTab: (t: 'cart' | 'saved') => void;
+  openSaved: () => void;
   add: (line: Omit<CartLine, 'key' | 'qty'>, qty?: number, quiet?: boolean) => void;
   /** Add from a list / live: asks for size and colour first when the product has them. `quiet` keeps the cart drawer closed. */
   addProduct: (p: Product, o?: { price?: number; liveId?: string; quiet?: boolean; onAdded?: () => void }) => void;
@@ -37,7 +41,10 @@ const STORAGE_KEY = 'kbridge-cart-v1';
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [lines, setLines] = useState<CartLine[]>([]);
-  const [open, setOpen] = useState(false);
+  const [open, setOpenRaw] = useState(false);
+  const [tab, setTab] = useState<'cart' | 'saved'>('cart');
+  const setOpen = useCallback((v: boolean) => { if (v) setTab('cart'); setOpenRaw(v); }, []);
+  const openSaved = useCallback(() => { setTab('saved'); setOpenRaw(true); }, []);
   const [ready, setReady] = useState(false);
   const { user } = useAuth();
 
@@ -62,7 +69,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       return [...prev, { ...line, key, qty }];
     });
     if (!quiet) setOpen(true);
-  }, []);
+  }, [setOpen]);
 
   const [ask, setAsk] = useState<{ p: Product; price: number; done: (c: { size?: string; color?: string }) => void } | null>(null);
   const addProduct = useCallback<CartCtx['addProduct']>((p, o = {}) => {
@@ -85,8 +92,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     lines,
     count: lines.reduce((s, l) => s + l.qty, 0),
     total: lines.reduce((s, l) => s + l.qty * l.price, 0),
-    open, setOpen, add, addProduct, setQty, remove, clear,
-  }), [lines, open, add, addProduct, setQty, remove, clear]);
+    open, setOpen, tab, setTab, openSaved, add, addProduct, setQty, remove, clear,
+  }), [lines, open, setOpen, tab, openSaved, add, addProduct, setQty, remove, clear]);
   void user;
 
   return (
