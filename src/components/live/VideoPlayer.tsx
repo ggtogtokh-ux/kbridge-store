@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '@/lib/tx';
 import { isWhepUrl, useWhep } from '@/lib/whep';
+import { playWithSound } from '@/lib/sound';
 import { Volume2, VolumeX, Maximize2, Wifi, WifiOff } from 'lucide-react';
 
 type Props = {
@@ -10,6 +11,8 @@ type Props = {
   poster?: string;
   isLive?: boolean;
   externalMuted?: boolean;
+  /** the browser refused to start with sound */
+  onBlocked?: () => void;
 };
 
 function isYouTube(url: string) {
@@ -53,13 +56,21 @@ function ytEmbedUrl(url: string) {
   return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=1&rel=0&playsinline=1&enablejsapi=1`;
 }
 
-export default function VideoPlayer({ src, poster, isLive, externalMuted }: Props) {
+export default function VideoPlayer({ src, poster, isLive, externalMuted, onBlocked }: Props) {
   const x = useT();
   const videoRef = useRef<HTMLVideoElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const [muted, setMuted] = useState(true);
+  const [muted, setMuted] = useState(externalMuted ?? true);
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  // YouTube starts silent; turn the sound on once its player is up, if this page may already make sound
+  const ytLoaded = () => {
+    if (externalMuted !== false) return;
+    if (!navigator.userActivation?.hasBeenActive || /iPhone|iPad/.test(navigator.userAgent)) { onBlocked?.(); return; }
+    const frame = iframeRef.current;
+    [300, 1500].forEach((ms) => setTimeout(() => frame?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*'), ms));
+  };
 
   // Sync externalMuted → YouTube iframe via postMessage
   useEffect(() => {
@@ -77,10 +88,10 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
     const shouldMute = externalMuted !== false;
     setMuted(shouldMute);
     if (videoRef.current) {
-      videoRef.current.muted = shouldMute;
-      if (!shouldMute) videoRef.current.play().catch(() => {});
+      if (shouldMute) videoRef.current.muted = true;
+      else playWithSound(videoRef.current, false, onBlocked);
     }
-  }, [externalMuted]);
+  }, [externalMuted, onBlocked]);
 
   useEffect(() => {
     if (!src || isWhepUrl(src) || isYouTube(src) || isFacebook(src) || (isCloudflare(src) && !isLiveHls(src, isLive))) return;
@@ -107,7 +118,7 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           setConnected(true);
           setLoading(false);
-          videoRef.current?.play().catch(() => {});
+          if (videoRef.current) playWithSound(videoRef.current, videoRef.current.muted, onBlocked);
         });
         hls.on(Hls.Events.ERROR, (_e, data) => {
           if (data.fatal && !retryTimer) { // hls.js repairs the small ones itself
@@ -123,7 +134,7 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
         videoRef.current.addEventListener('loadedmetadata', () => {
           setConnected(true);
           setLoading(false);
-          videoRef.current?.play().catch(() => {});
+          if (videoRef.current) playWithSound(videoRef.current, videoRef.current.muted, onBlocked);
         });
       }
     }
@@ -134,11 +145,11 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
       if (retryTimer) clearTimeout(retryTimer);
       hls?.destroy();
     };
-  }, [src, isLive]);
+  }, [src, isLive, onBlocked]);
 
   // Cloudflare WebRTC (WHEP) — browser broadcasts
   if (src && isWhepUrl(src)) {
-    return <WhepPlayer src={src} poster={poster} isLive={isLive} externalMuted={externalMuted} />;
+    return <WhepPlayer src={src} poster={poster} isLive={isLive} externalMuted={externalMuted} onBlocked={onBlocked} />;
   }
 
   // Cloudflare Stream — autoplay=false so Cloudflare shows its own play button.
@@ -167,6 +178,7 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
         <div className="relative w-full h-full bg-ink">
           <iframe
             ref={iframeRef}
+            onLoad={ytLoaded}
             src={embedUrl}
             className="absolute inset-0 w-full h-full"
             allow="autoplay; fullscreen; encrypted-media"
@@ -236,9 +248,9 @@ export default function VideoPlayer({ src, poster, isLive, externalMuted }: Prop
 }
 
 /* ── WHEP (WebRTC) player for Cloudflare browser broadcasts ── */
-function WhepPlayer({ src, poster, isLive, externalMuted }: { src: string; poster?: string; isLive?: boolean; externalMuted?: boolean }) {
+function WhepPlayer({ src, poster, isLive, externalMuted, onBlocked }: { src: string; poster?: string; isLive?: boolean; externalMuted?: boolean; onBlocked?: () => void }) {
   const x = useT();
-  const { videoRef, connected } = useWhep(src);
+  const { videoRef, connected } = useWhep(src, true, onBlocked);
   const [localMuted, setLocalMuted] = useState(true);
   const [fit, setFit] = useState<'cover' | 'contain'>('cover');
   // Fill the screen only for portrait frames; show landscape video whole (no zoom/crop)
@@ -251,9 +263,9 @@ function WhepPlayer({ src, poster, isLive, externalMuted }: { src: string; poste
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    v.muted = muted;
-    if (!muted) v.play().catch(() => {});
-  }, [muted, videoRef]);
+    if (muted) v.muted = true;
+    else playWithSound(v, false, onBlocked);
+  }, [muted, videoRef, onBlocked]);
 
   return (
     <div className="relative w-full h-full bg-ink group">

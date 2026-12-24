@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Video, VideoOff, SwitchCamera, X, Eye, Link2, Check, AlertCircle, RefreshCw, Send, Save, EyeOff, Trash2, Play } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, SwitchCamera, X, Eye, Share2, AlertCircle, RefreshCw, Send, Save, EyeOff, Trash2, Play, Globe } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useT } from '@/lib/tx';
+import ShareLive from './ShareLive';
+import RelaySheet, { useRelay } from '@/components/multilive/RelaySheet';
 import { LiveRecorder } from '@/lib/liveRecorder';
 import { uploadRecording } from '@/lib/uploadRecording';
 import { getIceServers } from '@/lib/iceServers';
@@ -17,7 +19,7 @@ type Props = {
   whipUrl: string;
   sessionId?: string;
   title?: string;
-  watchUrl?: string;
+  storeId?: string | null;
   /** Called when the broadcaster ends the live (after confirmation) */
   onEnd?: () => void;
 };
@@ -51,7 +53,7 @@ export function beep() {
 }
 
 /** Full-screen, Instagram/TikTok-style broadcaster studio (WHIP → Cloudflare Stream). */
-export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, onEnd }: Props) {
+export default function BrowserStreamer({ whipUrl, sessionId, title, storeId, onEnd }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -69,7 +71,9 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, o
   const [now, setNow] = useState(() => Date.now());
   const [viewers, setViewers] = useState(0);
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
-  const [copied, setCopied] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [channels, setChannels] = useState(false);
+  const relay = useRelay(sessionId, storeId, status === 'live');
   const [fit, setFit] = useState<'cover' | 'contain'>('cover');
   const [zoom, setZoom] = useState<{ min: number; max: number; value: number } | null>(null);
   const [reply, setReply] = useState('');
@@ -376,16 +380,6 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, o
     streamRef.current?.getAudioTracks().forEach((t) => { t.enabled = !audioOn; });
     setAudioOn((a) => !a);
   }
-  function copyLink() {
-    if (!watchUrl) return;
-    if (navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)) {
-      navigator.share({ title: title ?? 'KBridge Live', url: watchUrl }).catch(() => {});
-      return;
-    }
-    navigator.clipboard.writeText(watchUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
   async function authHeaders(): Promise<Record<string, string>> {
     const token = supabase ? (await supabase.auth.getSession()).data.session?.access_token : undefined;
     return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
@@ -444,6 +438,47 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, o
     await endOnServer(action);
     close();
   }
+
+  /* ── keep the screen on, and pick the camera up again after another app was open (sharing, a call) ── */
+  const back = useRef(async () => {});
+  useEffect(() => {
+    back.current = async () => {
+      const s = streamRef.current;
+      if (!s || !startedAt || endPhase) return;
+      if (s.getTracks().some((t) => t.readyState === 'ended')) {
+        try {
+          const fresh = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(facing), audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+          for (const t of fresh.getTracks()) {
+            t.enabled = t.kind === 'video' ? videoOn : audioOn;
+            await pcRef.current?.getSenders().find((v) => v.track?.kind === t.kind)?.replaceTrack(t);
+            s.getTracks().filter((o) => o.kind === t.kind).forEach((o) => { s.removeTrack(o); o.stop(); });
+            s.addTrack(t);
+          }
+        } catch { setError(S.camFail); return; }
+      }
+      if (videoRef.current) { videoRef.current.srcObject = s; videoRef.current.play().catch(() => {}); }
+      if (status === 'error' || pcRef.current?.connectionState === 'failed') startStreaming(); // the connection was lost meanwhile
+    };
+  });
+  useEffect(() => {
+    if (status !== 'live') return;
+    let lock: { release: () => Promise<void> } | null = null, gone = false;
+    const hold = async () => {
+      try {
+        const l = await navigator.wakeLock?.request('screen');
+        if (gone) l?.release(); else lock = l ?? null;
+      } catch { /* not supported / battery saver */ }
+    };
+    hold();
+    const vis = () => { if (document.visibilityState === 'visible') hold(); };
+    document.addEventListener('visibilitychange', vis);
+    return () => { gone = true; document.removeEventListener('visibilitychange', vis); lock?.release().catch(() => {}); };
+  }, [status]);
+  useEffect(() => {
+    const vis = () => { if (document.visibilityState === 'visible') back.current(); };
+    document.addEventListener('visibilitychange', vis);
+    return () => document.removeEventListener('visibilitychange', vis);
+  }, []);
 
   // lock page scroll while the studio is open
   useEffect(() => {
@@ -506,9 +541,9 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, o
             <span className="bg-black/40 backdrop-blur-md rounded-full px-3 py-1.5 text-[12px] truncate max-w-[60%]">{title || 'Live'}</span>
           )}
           <div className="flex-1" />
-          {watchUrl && (
-            <button onClick={copyLink} className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center" aria-label="Share link">
-              {copied ? <Check size={17} className="text-emerald-400" /> : <Link2 size={17} />}
+          {sessionId && (
+            <button onClick={() => setSharing(true)} className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center" aria-label={x.share.title}>
+              <Share2 size={17} />
             </button>
           )}
           <button onClick={end} className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center" aria-label="Close">
@@ -579,6 +614,16 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, o
               ))}
             </div>
           )}
+          {sessionId && status === 'idle' && !startedAt && (
+            <button onClick={() => setSharing(true)} className="mb-4 w-full h-12 rounded-full bg-ivory text-ink text-[14.5px] font-semibold flex items-center justify-center gap-2">
+              <Share2 size={17} /> {x.share.studio}
+            </button>
+          )}
+          {sessionId && storeId && status === 'idle' && !startedAt && (
+            <button onClick={() => setChannels(true)} className="mb-4 -mt-1.5 w-full h-12 rounded-full bg-black/45 backdrop-blur-md border border-ivory/40 text-[14.5px] font-semibold flex items-center justify-center gap-2">
+              <Globe size={17} /> {relay.ids.length ? x.multi.relay.chosen(relay.ids.length) : x.multi.relay.studio}
+            </button>
+          )}
           {status === 'live' && (
             <form onSubmit={(e) => { e.preventDefault(); sendReply(); }} className="mb-3 flex items-center bg-black/40 backdrop-blur-md border border-ivory/15 rounded-full pl-4 pr-1 h-11">
               <input
@@ -624,7 +669,14 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, o
             <button onClick={flipCamera} className={`${ctrl} bg-black/40`} aria-label="Flip camera">
               <SwitchCamera size={20} />
             </button>
-            <span className="w-12" />
+            {sessionId && storeId ? (
+              <button onClick={() => setChannels(true)} className={`${ctrl} relative bg-black/40`} aria-label={x.multi.relay.title}>
+                <Globe size={20} />
+                {status === 'live' && relay.ids.length > 0 && (
+                  <span className={`absolute top-0.5 right-0.5 w-3 h-3 rounded-full border-2 border-black ${relay.state === 'sending' ? 'bg-emerald-500' : relay.state === 'error' ? 'bg-live' : 'bg-gold animate-pulse'}`} />
+                )}
+              </button>
+            ) : <span className="w-12" />}
           </div>
           {status !== 'live' && (
             <p className="text-center text-[11.5px] text-ivory/60 mt-3">
@@ -632,6 +684,9 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, o
             </p>
           )}
         </div>
+
+        {channels && <RelaySheet relay={relay} onAir={status === 'live'} onClose={() => setChannels(false)} />}
+        {sharing && sessionId && <ShareLive sessionId={sessionId} title={title ?? 'Live'} storeId={storeId} onAir={status === 'live'} onClose={() => setSharing(false)} />}
 
         {endPhase && (
           <div className="absolute inset-0 z-20 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center">

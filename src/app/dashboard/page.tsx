@@ -224,28 +224,6 @@ export default function DashboardPage() {
           </Link>
         )}
         <div className="mb-4 space-y-3"><PushCard seller className="border border-line" /></div>
-        {isAdmin && (
-          <button
-            onClick={async () => {
-              const w = window.open('', '_blank'); // open first so the popup isn't blocked
-              const tok = supabase ? (await supabase.auth.getSession()).data.session?.access_token : '';
-              const res = await fetch('/api/admin/qpay-test', { headers: tok ? { Authorization: `Bearer ${tok}` } : {} });
-              const text = JSON.stringify(await res.json().catch(() => ({ ok: false, status: res.status })), null, 2);
-              if (w) {
-                w.document.title = 'QPay test';
-                const pre = w.document.createElement('pre');
-                pre.style.cssText = 'font:14px/1.5 monospace;padding:16px;white-space:pre-wrap';
-                pre.textContent = text;
-                w.document.body.appendChild(pre);
-              } else {
-                alert(text);
-              }
-            }}
-            className="mb-4 h-9 px-4 rounded-full border border-line text-[12.5px] hover:border-ink"
-          >
-            🧪 QPay test
-          </button>
-        )}
         <div className="flex flex-wrap items-end justify-between gap-3 md:gap-4 mb-4 md:mb-8">
           <div>
             <p className="eyebrow mb-1 md:mb-2">{isAdmin ? 'Admin · KBridge.Store' : t.sellerLabel}</p>
@@ -1058,7 +1036,7 @@ function LiveModal({ onClose, products, storeId, onStart }: { storeId: string | 
         whipUrl={whipUrl}
         sessionId={liveId}
         title={title}
-        watchUrl={watchUrl}
+        storeId={storeId}
         onEnd={() => { onStart(); onClose(); }} // the studio already ended/saved/deleted the live on the server
       />
     );

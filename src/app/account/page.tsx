@@ -88,7 +88,7 @@ export default function AccountPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!wishIds.length) { setWishlist([]); return; }
-    fetchProductsByIds(wishIds).then((rows) => setWishlist(rows.map((r) => dbToProduct(r))));
+    fetchProductsByIds(wishIds).then((rows) => setWishlist(rows.map((r) => dbToProduct(r)).sort((a, b) => wishIds.indexOf(b.id) - wishIds.indexOf(a.id))));
   }, [wishIds]);
 
   useEffect(() => { fetchLiveNow().then((l) => setOnAir(l.slice(0, 8))); }, []);

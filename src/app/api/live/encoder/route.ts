@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { adminClient, cfConfig, requireSeller } from '@/lib/liveServer';
 import { closeEncoder, endedRow, manifestOf, openEncoder, outputsOf, sendingTo, syncOutputs, tick, type EncoderSession } from '@/lib/encoderServer';
+import { stopRelay } from '@/lib/relayServer';
 import type { EncoderState } from '@/lib/channels';
 
 export const dynamic = 'force-dynamic';
@@ -32,8 +33,11 @@ export async function POST(req: Request) {
       else await db.from('live_sessions').delete().eq('id', s.id); // prepared but never started
     }
     const others = ((open ?? []) as EncoderSession[]).filter((x) => x.source !== 'encoder' && x.status === 'live').map((x) => x.id);
+    const never = ((open ?? []) as EncoderSession[]).filter((x) => x.source !== 'encoder' && x.status === 'upcoming').map((x) => x.id);
+    if (never.length) await db.from('live_sessions').delete().in('id', never);
     if (others.length) await db.from('live_sessions').update({ status: 'replay', ended_at: new Date().toISOString() }).in('id', others);
 
+    await stopRelay(db, cf, seller.storeId); // it uses the same input
     const enc = await openEncoder(db, cf, seller.storeId, title);
     const want = ids(b.channelIds);
     const { data: chans } = want.length ? await db.from('live_channels').select('*').eq('store_id', seller.storeId).in('id', want) : { data: [] };

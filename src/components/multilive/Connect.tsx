@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Check, Copy, Smartphone } from 'lucide-react';
-import { qrMatrix } from '@/lib/qr';
+import Qr from '@/components/ui/Qr';
 import { useT } from '@/lib/tx';
 
 function Row({ label, value, secret }: { label: string; value: string; secret?: boolean }) {
@@ -15,15 +15,6 @@ function Row({ label, value, secret }: { label: string; value: string; secret?: 
         className="h-9 px-3 rounded-full bg-ivory border border-line text-[12.5px] flex items-center gap-1 shrink-0">{ok ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />} {M.copy}</button>
     </div>
   );
-}
-
-function Qr({ text }: { text: string }) {
-  const path = useMemo(() => {
-    const m = qrMatrix(text);
-    return m && { n: m.length, d: m.map((r, y) => r.map((b, x) => (b ? `M${x} ${y}h1v1h-1z` : '')).join('')).join('') };
-  }, [text]);
-  if (!path) return null;
-  return <svg viewBox={`-4 -4 ${path.n + 8} ${path.n + 8}`} className="w-56 h-56 bg-white rounded-xl shrink-0" shapeRendering="crispEdges" role="img" aria-label="QR"><path d={path.d} fill="#000" /></svg>;
 }
 
 /** One permanent address per store: set the phone app or OBS up once, reuse it for every live. */

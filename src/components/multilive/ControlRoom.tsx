@@ -10,6 +10,7 @@ import { fmtPrice, type Product } from '@/lib/catalog';
 import { loadLiveItems } from '@/lib/liveItems';
 import { thumbOf } from '@/lib/img';
 import { useT } from '@/lib/tx';
+import ShareLive from '@/components/live/ShareLive';
 import VideoPlayer from '@/components/live/VideoPlayer';
 import { liveApi } from './api';
 import ChannelPicker from './ChannelPicker';
@@ -37,7 +38,8 @@ export default function ControlRoom({ id }: { id: string }) {
   const [pinned, setPinned] = useState(0);
   const [now, setNow] = useState(0);
   const [ending, setEnding] = useState(false);
-  const [shared, setShared] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [storeId, setStoreId] = useState<string | null>(null);
   const saving = useRef(false);
 
   useEffect(() => { if (!loading && !user) router.replace(`/login?from=/seller/live/${id}`); }, [loading, user, router, id]);
@@ -66,6 +68,7 @@ export default function ControlRoom({ id }: { id: string }) {
     if (!supabase || !uid) return;
     supabase.from('live_sessions').select('*').eq('id', id).maybeSingle().then(async ({ data }) => {
       if (!data) return;
+      setStoreId(data.store_id);
       setSrc(data.stream_url ?? ''); setPinned(data.pinned_product_index ?? 0);
       const { data: s } = await supabase!.from('stores').select('name').eq('id', data.store_id).maybeSingle();
       if (s) setHost(s.name);
@@ -92,11 +95,6 @@ export default function ControlRoom({ id }: { id: string }) {
       router.replace('/dashboard?tab=live');
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
-  async function share() {
-    const url = `${window.location.origin}/live/${id}`;
-    if (navigator.share) navigator.share({ title: st?.session.title, url }).catch(() => {});
-    else { try { await navigator.clipboard.writeText(url); setShared(true); setTimeout(() => setShared(false), 1500); } catch { /* blocked */ } }
-  }
 
   if (!st) return <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4 px-6 text-center">{err ? <><p className="text-[14px] text-live">{err}</p><Link href="/dashboard?tab=live" className="underline text-[14px]">Dashboard</Link></> : <span className="w-8 h-8 border-2 border-line border-t-ink rounded-full animate-spin" />}</div>;
   const live = status === 'live';
@@ -111,8 +109,9 @@ export default function ControlRoom({ id }: { id: string }) {
       <div className="flex items-center gap-2">
         <Link href="/dashboard?tab=live" aria-label="Dashboard" className="w-10 h-10 -ml-2 flex items-center justify-center"><ChevronLeft size={22} /></Link>
         <h1 className="flex-1 min-w-0 text-[19px] font-bold truncate">{st.session.title}</h1>
-        <button onClick={share} className="h-10 px-4 rounded-full border border-line text-[13.5px] flex items-center gap-1.5"><Share2 size={15} /> {shared ? '✓' : M.share}</button>
+        <button onClick={() => setSharing(true)} className="h-10 px-4 rounded-full border border-line text-[13.5px] flex items-center gap-1.5"><Share2 size={15} /> {M.share}</button>
       </div>
+      {sharing && <ShareLive sessionId={id} title={st.session.title} storeId={storeId} onAir={live} onClose={() => setSharing(false)} />}
 
       <div role="status" className={`rounded-2xl p-4 flex items-center gap-3 ${st.signal ? 'bg-live text-ivory' : live ? 'bg-amber-100 text-amber-950' : 'bg-ink text-ivory'}`}>
         <span className={`w-3 h-3 rounded-full shrink-0 ${st.signal ? 'bg-ivory animate-pulse' : live ? 'bg-amber-600' : 'bg-ivory/50'}`} />

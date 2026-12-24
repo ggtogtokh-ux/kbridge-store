@@ -14,6 +14,7 @@ import { placeOrder, useQuote } from '@/lib/order';
 import OptionPicker, { hasOptions, needsChoice, type Choice } from '@/components/ui/OptionPicker';
 import { useT } from '@/lib/tx';
 import { useFollow } from '@/lib/follows';
+import { useLiveSound } from '@/lib/sound';
 import { useMyStoreId } from '@/lib/myStore';
 import { useCoupons } from '@/lib/coupons';
 import CouponPicker from '@/components/ui/CouponPicker';
@@ -35,7 +36,7 @@ type RoomProps = {
 export default function LiveRoom({ live, items, others, immersive, onClose }: RoomProps) {
   const { addProduct, lines: cartLines, total: cartTotal, setOpen: setCartOpen, setQty } = useCart();
   const { d, pick } = useI18n();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const x = useT();
   const follow = useFollow(live.storeId);
@@ -62,7 +63,9 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
   const [likes, setLikes] = useState(0);
   const [secs, setSecs] = useState(15 * 60);
   const [toast, setToast] = useState<string | null>(null);
-  const [muted, setMuted] = useState(true);
+  // starts with sound; only the seller watching their own live starts silent (echo)
+  const sound = useLiveSound(!!live.storeId && myStoreId === live.storeId);
+  const muted = sound.muted;
   const [reminded, setReminded] = useState(false);
   const [pinnedChat, setPinnedChat] = useState<{ text: string; userName: string } | null>(null);
   const [showSheet, setShowSheet] = useState(false);
@@ -306,6 +309,17 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
   const orderItems = orderProduct ? [{ productId: orderProduct.id, qty: 1, ...choice, liveId: isLive ? live.id : null }] : [];
   const { quote, failed: quoteFailed, reload: requote } = useQuote(orderItems, couponId, chosen && !payOrderId);
   const quoteErr = quote?.lines[0]?.error;
+  // back from signing in (…?buy=product): open that order again
+  const buyRef = useRef(false);
+  useEffect(() => {
+    if (!user || buyRef.current || !items.length) return;
+    const q = new URLSearchParams(window.location.search).get('buy');
+    if (!q) return;
+    buyRef.current = true;
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+    const it = items.find((i) => i.id === q);
+    if (it) openOrder(it); // eslint-disable-line react-hooks/set-state-in-effect
+  }, [user, items]); // eslint-disable-line react-hooks/exhaustive-deps
   const openOrder = (item: Product) => { setChoice({}); setWarnChoice(false); setOrderErr(''); setOrderProduct(item); };
 
   const mm = String(Math.floor(secs / 60)).padStart(2, '0');
@@ -439,6 +453,13 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                     </div>
                   </div>
                 </div>
+                {!user && !authLoading && (
+                  <div className="rounded-xl border border-ink p-4 text-center">
+                    <p className="text-[14px]">{x.share.loginFirst}</p>
+                    <button onClick={() => router.push(`/login?from=${encodeURIComponent(`/live/${live.id}?buy=${orderProduct.id}`)}`)} className="mt-3 w-full h-12 rounded-full bg-ink text-ivory text-[14.5px] font-semibold">{x.share.login}</button>
+                  </div>
+                )}
+                {user && <>
                 {hasOptions(orderProduct) && <OptionPicker p={orderProduct} value={choice} onChange={setChoice} warn={warnChoice} />}
                 <div className="space-y-3">
                   <div>
@@ -512,6 +533,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                     : t.confirmOrder
                   }
                 </button>
+                </>}
               </div>
             )}
           </div>
@@ -531,7 +553,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
       <div ref={containerRef} className="relative h-full w-full bg-black text-ivory overflow-hidden select-none">
         {/* video */}
         <div className="absolute inset-0" onDoubleClick={isLive ? heart : undefined}>
-          <VideoPlayer src={over || live.status === 'upcoming' ? undefined : live.streamUrl} poster={live.img} isLive={isLive} externalMuted={muted} />
+          <VideoPlayer src={over || live.status === 'upcoming' ? undefined : live.streamUrl} poster={live.img} isLive={isLive} externalMuted={muted} onBlocked={sound.onBlocked} />
         </div>
         <div className="absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-black/55 to-transparent pointer-events-none" />
         <div className="absolute inset-x-0 bottom-0 h-[60%] bg-gradient-to-t from-black/75 via-black/25 to-transparent pointer-events-none" />
@@ -539,7 +561,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
         {/* top: actions */}
         <div className="absolute top-0 inset-x-0 pt-[max(env(safe-area-inset-top),10px)] px-3 flex items-center justify-end gap-4">
           {live.streamUrl && (
-            <button onClick={() => setMuted(!muted)} aria-label={t.sound} className="drop-shadow">
+            <button data-sound onClick={sound.toggle} aria-label={t.sound} className="drop-shadow">
               {muted ? <VolumeX size={24} /> : <Volume2 size={24} />}
             </button>
           )}
@@ -583,14 +605,11 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
           )}
         </div>
 
-        {/* tap to unmute */}
-        {live.streamUrl && muted && isLive && (
-          <button
-            onClick={() => setMuted(false)}
-            className="absolute top-[42%] left-1/2 -translate-x-1/2 flex items-center gap-1.5 bg-black/55 backdrop-blur-md rounded-full px-4 py-2.5 text-[13px] fade-up"
-          >
-            <VolumeX size={15} /> {x.live.tapUnmute}
-          </button>
+        {/* the browser is waiting for a first touch — anywhere will do */}
+        {live.streamUrl && sound.waiting && isLive && (
+          <div className="absolute top-[42%] left-1/2 -translate-x-1/2 z-10 w-max max-w-[86%] pointer-events-none flex items-center gap-2 bg-black/60 backdrop-blur-md rounded-full px-4 py-2.5 text-[13.5px] text-ivory fade-up">
+            <VolumeX size={16} className="shrink-0 animate-pulse" /> {x.live.tapUnmute}
+          </div>
         )}
 
         {/* not-live states */}
@@ -839,7 +858,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
       <div className="grid gap-6 lg:gap-8 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,440px)_minmax(0,1fr)_340px]">
         {/* ───── STREAM ───── */}
         <div ref={containerRef} className="relative aspect-[9/16] max-h-[calc(100svh-var(--nav-h)-var(--bar-h))] w-full mx-auto bg-ink overflow-hidden [&:fullscreen]:max-h-screen [&:fullscreen]:aspect-auto [&:fullscreen]:h-screen">
-          <VideoPlayer src={over || live.status === 'upcoming' ? undefined : live.streamUrl} poster={live.img} isLive={isLive} externalMuted={muted} />
+          <VideoPlayer src={over || live.status === 'upcoming' ? undefined : live.streamUrl} poster={live.img} isLive={isLive} externalMuted={muted} onBlocked={sound.onBlocked} />
           {live.status === 'upcoming' && !sched && (
           <div className="absolute inset-0 bg-ink flex flex-col items-center justify-center gap-3 text-ivory text-center px-8">
             <span className="w-8 h-8 border-2 border-ivory/20 border-t-ivory rounded-full animate-spin" />
@@ -854,6 +873,12 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
           </div>
         )}
           <div className="absolute inset-0 bg-gradient-to-b from-ink/50 via-transparent to-ink/80 pointer-events-none" />
+        {/* the browser is waiting for a first touch — anywhere will do */}
+        {live.streamUrl && sound.waiting && isLive && (
+          <div className="absolute top-[42%] left-1/2 -translate-x-1/2 z-10 w-max max-w-[86%] pointer-events-none flex items-center gap-2 bg-black/60 backdrop-blur-md rounded-full px-4 py-2.5 text-[13.5px] text-ivory fade-up">
+            <VolumeX size={16} className="shrink-0 animate-pulse" /> {x.live.tapUnmute}
+          </div>
+        )}
 
           {/* top bar */}
           <div className="absolute top-0 inset-x-0 p-4 flex items-start justify-between text-ivory">
@@ -948,7 +973,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
             )}
             <button onClick={share} className="w-10 h-10 rounded-full bg-ink/40 backdrop-blur flex items-center justify-center" aria-label={t.share}><Share2 size={16} /></button>
             {live.streamUrl && (
-              <button onClick={() => setMuted(!muted)} className="w-10 h-10 rounded-full bg-ink/40 backdrop-blur flex items-center justify-center" aria-label={t.sound}>
+              <button data-sound onClick={sound.toggle} className="w-10 h-10 rounded-full bg-ink/40 backdrop-blur flex items-center justify-center" aria-label={t.sound}>
                 {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
               </button>
             )}

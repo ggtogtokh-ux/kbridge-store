@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { getIceServers } from '@/lib/iceServers';
+import { playWithSound } from '@/lib/sound';
 
 /** Cloudflare WebRTC (WHEP) playback URL — used for browser (WHIP) broadcasts */
 export function isWhepUrl(url?: string | null): url is string {
@@ -13,7 +14,7 @@ export function isWhepUrl(url?: string | null): url is string {
  * (so off-screen cards / feed slides don't hold connections). Retries every 5s until the
  * broadcaster is online.
  */
-export function useWhep(src: string | undefined, active = true) {
+export function useWhep(src: string | undefined, active = true, onBlocked?: () => void) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [connected, setConnected] = useState(false);
 
@@ -53,7 +54,7 @@ export function useWhep(src: string | undefined, active = true) {
           const v = videoRef.current;
           if (v && v.srcObject !== ms) {
             v.srcObject = ms;
-            v.play().catch(() => {});
+            playWithSound(v, v.muted, onBlocked);
           }
         };
         conn.onconnectionstatechange = () => {
@@ -92,7 +93,7 @@ export function useWhep(src: string | undefined, active = true) {
       teardown();
       setConnected(false);
     };
-  }, [src, active]);
+  }, [src, active, onBlocked]);
 
   return { videoRef, connected };
 }

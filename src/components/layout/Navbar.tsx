@@ -3,13 +3,14 @@
 import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Search, User, X, LayoutDashboard } from 'lucide-react';
+import { Heart, Search, User, X, LayoutDashboard } from 'lucide-react';
 import { useCart } from '@/lib/cart';
 import { useI18n, LANGS } from '@/lib/i18n';
 import { useAuth, supabase } from '@/lib/auth';
 import LoginModal from './LoginModal';
 import Logo from '@/components/ui/Logo';
 import { useT } from '@/lib/tx';
+import { useWishlist } from '@/lib/wishlist';
 
 
 function LangSwitch({ className = '' }: { className?: string }) {
@@ -64,6 +65,8 @@ export default function Navbar() {
     supabase.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'pending')
       .then(({ count: c }) => { if (c) setPendingOrders(c); });
   }, [user]);
+
+  const saved = useWishlist()?.length ?? 0;
 
   const navLinks = [
     { label: d.nav.shop, href: '/', live: false },
@@ -147,6 +150,9 @@ export default function Navbar() {
                 )}
               </Link>
             )}
+            <Link href="/wishlist" aria-label={x.wish.title} title={x.wish.title} className="hidden lg:flex items-center gap-1 p-2 text-stone hover:text-ink transition-colors">
+              <Heart size={18} strokeWidth={1.25} className={saved > 0 ? 'fill-live text-live' : ''} />{saved > 0 && <span className="text-[12px] tabular-nums">{saved}</span>}
+            </Link>
             {user ? (
               <Link href="/account" aria-label={d.nav.account} className="hidden lg:flex p-2 text-stone hover:text-ink transition-colors">
                 {user.avatar

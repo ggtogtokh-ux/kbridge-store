@@ -18,9 +18,9 @@ export type EncoderSession = {
 /** After this long without video the live ends by itself (somebody forgot to press "end"). */
 const LOST_MS = 10 * 60e3;
 
-export const inputBody = (name: string, enabled: boolean) => JSON.stringify({
+export const inputBody = (name: string, enabled: boolean, record = true) => JSON.stringify({
   meta: { name }, enabled, deleteRecordingAfterDays: 30,
-  recording: { mode: 'automatic', requireSignedURLs: false, timeoutSeconds: 60 },
+  recording: { mode: record ? 'automatic' : 'off', requireSignedURLs: false, timeoutSeconds: 60 },
 });
 
 async function cfJson(cf: Cf, path: string, init?: RequestInit) {
@@ -31,15 +31,15 @@ async function cfJson(cf: Cf, path: string, init?: RequestInit) {
 }
 
 /** The store's permanent input, switched on. Created the first time (or again if it was removed at Cloudflare). */
-export async function openEncoder(db: SupabaseClient, cf: Cf, storeId: string, name: string): Promise<Encoder> {
+export async function openEncoder(db: SupabaseClient, cf: Cf, storeId: string, name: string, record = true): Promise<Encoder> {
   const { data: have, error } = await db.from('store_encoders').select('*').eq('store_id', storeId).maybeSingle();
   if (error) throw new Error(error.message);
   if (have) {
-    const res = await fetch(`${cf.base}/${have.input_uid}`, { method: 'PUT', headers: cf.headers, body: inputBody(name, true) });
+    const res = await fetch(`${cf.base}/${have.input_uid}`, { method: 'PUT', headers: cf.headers, body: inputBody(name, true, record) });
     if (res.ok) return have as Encoder;
     if (res.status !== 404) throw new Error(`Cloudflare (${res.status}) ${cfErrorMessage(await res.text())}`);
   }
-  const made = await cfJson(cf, '', { method: 'POST', body: inputBody(name, true) });
+  const made = await cfJson(cf, '', { method: 'POST', body: inputBody(name, true, record) });
   if (!made?.rtmps?.url || !made?.webRTCPlayback?.url) throw new Error('Cloudflare RTMPS хаяг ирсэнгүй');
   const row: Encoder = {
     store_id: storeId, input_uid: made.uid, server_url: made.rtmps.url, stream_key: made.rtmps.streamKey,

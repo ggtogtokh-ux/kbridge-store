@@ -1,6 +1,6 @@
-import { NextResponse, after } from 'next/server';
-import { notifyLiveStarted } from '@/lib/liveNotify';
+import { NextResponse } from 'next/server';
 import { closeEncoder, endedRow, type EncoderSession } from '@/lib/encoderServer';
+import { stopRelay } from '@/lib/relayServer';
 import { adminClient, cfConfig, cfErrorMessage, requireSeller } from '@/lib/liveServer';
 
 export async function POST(req: Request) {
@@ -20,13 +20,14 @@ export async function POST(req: Request) {
 
   // 0. One live per store: end this store's previous lives that were never closed
   if (seller.storeId) {
+    await stopRelay(db, cf, seller.storeId);
     const { data: all } = await db.from('live_sessions').select('*').eq('store_id', seller.storeId).in('status', ['live', 'upcoming']);
     for (const row of (all ?? []).filter((r) => r.source === 'encoder') as EncoderSession[]) {
       await closeEncoder(cf, row);
       if (row.signal_at) await db.from('live_sessions').update(endedRow(row)).eq('id', row.id);
       else await db.from('live_sessions').delete().eq('id', row.id);
     }
-    const stale = (all ?? []).filter((r) => r.source !== 'encoder' && r.status === 'live');
+    const stale = (all ?? []).filter((r) => r.source !== 'encoder');
     for (const row of stale) {
       if (row.cf_input_id) {
         await fetch(`${cf.base}/${row.cf_input_id}`, {
@@ -35,9 +36,11 @@ export async function POST(req: Request) {
         }).catch(() => {});
       }
     }
-    if (stale.length) {
+    const never = stale.filter((r) => r.status === 'upcoming').map((r) => r.id); // prepared, never started
+    if (never.length) await db.from('live_sessions').delete().in('id', never);
+    if (stale.length > never.length) {
       await db.from('live_sessions').update({ status: 'replay', ended_at: new Date().toISOString() })
-        .in('id', stale.map((r) => r.id));
+        .in('id', stale.filter((r) => r.status === 'live').map((r) => r.id));
     }
   }
 
@@ -78,12 +81,12 @@ export async function POST(req: Request) {
   const row: Record<string, unknown> = {
     title,
     title_ko: body.titleKo?.trim() || null,
-    status: 'live',
+    // public only when the picture really starts (first heartbeat); until then the link says "starts soon"
+    status: 'upcoming',
     stream_url: result.webRTCPlayback.url,
     cf_input_id: result.uid,
     product_ids: Array.isArray(body.productIds) ? body.productIds : [],
     store_id: seller.storeId,
-    last_seen_at: new Date().toISOString(),
   };
 
   // 2. Save session. If an older DB is missing optional columns, retry without them.
@@ -101,12 +104,6 @@ export async function POST(req: Request) {
     // Don't leave an orphan Cloudflare input behind
     await fetch(`${cf.base}/${result.uid}`, { method: 'DELETE', headers: cf.headers }).catch(() => {});
     return NextResponse.json({ error: `Лайв хадгалахад алдаа: ${error?.message ?? 'тодорхойгүй'}` }, { status: 500 });
-  }
-
-  // push "store went live" to followers + reminder subscribers, after the response is sent
-  if (seller.storeId) {
-    const sid = seller.storeId, liveId = data.id as string;
-    after(() => notifyLiveStarted(db, sid, liveId, title).catch((e) => console.error('[live push]', e)));
   }
 
   return NextResponse.json({

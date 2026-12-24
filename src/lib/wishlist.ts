@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/auth';
 
 const KEY = 'kbridge_wishlist', OWNER = 'kbridge_wishlist_uid';
@@ -19,6 +20,7 @@ export function toggleWishlist(id: string): boolean {
   const list = getWishlist();
   const added = !list.includes(id);
   save(added ? [...list, id] : list.filter((x) => x !== id));
+  if (added) window.dispatchEvent(new Event('kb-saved'));
   void (async () => {
     if (!supabase || !isId(id)) return;
     const uid = (await supabase.auth.getSession()).data.session?.user.id;
@@ -33,6 +35,19 @@ export function toggleWishlist(id: string): boolean {
 
 export function isWishlisted(id: string): boolean {
   return getWishlist().includes(id);
+}
+
+/** The saved ids, kept up to date everywhere on the page (null until read from the device). */
+export function useWishlist(): string[] | null {
+  const [ids, setIds] = useState<string[] | null>(null);
+  useEffect(() => {
+    const read = () => setIds(getWishlist());
+    read();
+    window.addEventListener('wishlist-change', read);
+    window.addEventListener('storage', read);
+    return () => { window.removeEventListener('wishlist-change', read); window.removeEventListener('storage', read); };
+  }, []);
+  return ids;
 }
 
 /** After sign-in: the account's list wins; hearts given before the first sign-in on this device are added to it. */

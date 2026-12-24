@@ -3,16 +3,17 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { PlayCircle, ShoppingBag, ShoppingCart, User } from 'lucide-react';
+import { Heart, PlayCircle, ShoppingBag, ShoppingCart, User } from 'lucide-react';
 import { useCart } from '@/lib/cart';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
+import { useWishlist } from '@/lib/wishlist';
 import { fetchLiveNow } from '@/lib/liveSessions';
 
 const LABELS = {
-  mn: { home: 'Нүүр', live: 'Лайв', shop: 'Бараа', cart: 'Сагс', me: 'Профайл', login: 'Нэвтрэх' },
-  ko: { home: '홈', live: '라이브', shop: '쇼핑', cart: '장바구니', me: '내 정보', login: '로그인' },
-  en: { home: 'Home', live: 'Live', shop: 'Shop', cart: 'Cart', me: 'Profile', login: 'Log in' },
+  mn: { home: 'Нүүр', live: 'Лайв', shop: 'Бараа', saved: 'Хадгалсан', cart: 'Сагс', me: 'Профайл', login: 'Нэвтрэх' },
+  ko: { home: '홈', live: '라이브', shop: '쇼핑', saved: '찜', cart: '장바구니', me: '내 정보', login: '로그인' },
+  en: { home: 'Home', live: 'Live', shop: 'Shop', saved: 'Saved', cart: 'Cart', me: 'Profile', login: 'Log in' },
 };
 
 /** App-style bottom tab bar for phones/tablets (hidden on desktop). */
@@ -22,6 +23,7 @@ export default function BottomNav() {
   const { user } = useAuth();
   const { lang } = useI18n();
   const l = LABELS[lang as keyof typeof LABELS] ?? LABELS.mn;
+  const saved = useWishlist()?.length ?? 0;
   const [onAir, setOnAir] = useState(0);
 
   useEffect(() => {
@@ -57,6 +59,13 @@ export default function BottomNav() {
             {onAir > 0 && <span className="absolute -top-0.5 -right-1 w-2.5 h-2.5 rounded-full bg-live ring-2 ring-ink animate-pulse" />}
           </span>
           {l.live}
+        </Link>
+        <Link href="/wishlist" className={tab(is('/wishlist'))}>
+          <span className="relative">
+            <Heart size={22} strokeWidth={is('/wishlist') ? 2.2 : 1.6} className={saved > 0 ? 'fill-live text-live' : ''} />
+            {saved > 0 && <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-ivory text-ink text-[10px] font-bold flex items-center justify-center">{saved > 99 ? '99+' : saved}</span>}
+          </span>
+          {l.saved}
         </Link>
         <button onClick={() => setOpen(true)} className={tab(false)} aria-label={l.cart}>
           <span className="relative">

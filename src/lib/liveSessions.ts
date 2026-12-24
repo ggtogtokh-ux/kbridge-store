@@ -31,7 +31,7 @@ export function mapLiveRow(row: Record<string, unknown>): LiveSession {
     || (cfInputId && !isWebRtc ? `https://videodelivery.net/${cfInputId}/thumbnails/thumbnail.jpg` : '')
     || DEFAULT_IMG;
   let status = (row.status as LiveSession['status']) ?? 'live';
-  if (status === 'live' && row.created_at && Date.now() - new Date(row.created_at as string).getTime() > STALE_LIVE_MS) {
+  if (status !== 'replay' && row.created_at && Date.now() - new Date(row.created_at as string).getTime() > STALE_LIVE_MS) {
     status = 'replay';
   }
   // Browser studio sends a heartbeat; if it stopped (tab closed, phone locked) the live is off air

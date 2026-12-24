@@ -66,18 +66,20 @@ export default function LiveClient({ id }: { id: string }) {
     });
   }, [id]);
 
-  // prepared but no picture yet: look every 10 seconds, then switch to the live by itself
+  // prepared but no picture yet: look every 5 seconds, then switch to the live by itself
   const waiting = live?.status === 'upcoming' && !!live.streamUrl;
+  const src = live?.streamUrl ?? '';
   useEffect(() => {
     if (!waiting || !supabase) return;
     const sb = supabase;
     const t = setInterval(async () => {
-      await pulse();
-      const { data } = await sb.from('live_sessions').select('*').eq('id', id).maybeSingle();
+      if (!/\/webRTC\/play/i.test(src)) await pulse(); // app / OBS lives
+      const { data, error } = await sb.from('live_sessions').select('*').eq('id', id).maybeSingle();
       if (data && data.status !== 'upcoming') { const [s] = await withHosts([mapLiveRow(data)]); setLive(s); }
-    }, 10e3);
+      else if (!data && !error) setLive((l) => l && { ...l, status: 'replay', hasReplay: false, streamUrl: undefined }); // the seller gave it up
+    }, 5e3);
     return () => clearInterval(t);
-  }, [waiting, id]);
+  }, [waiting, id, src]);
 
   if (!live) {
     return (

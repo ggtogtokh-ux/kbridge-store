@@ -1,13 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Heart, Plus } from 'lucide-react';
 import { useCart } from '@/lib/cart';
 import { fmtPrice, liveFor, type Product } from '@/lib/catalog';
 import LiveBadge from './LiveBadge';
 import { useI18n } from '@/lib/i18n';
-import { isWishlisted, toggleWishlist } from '@/lib/wishlist';
+import { toggleWishlist, useWishlist } from '@/lib/wishlist';
 import { useT } from '@/lib/tx';
 import { thumbOf } from '@/lib/img';
 
@@ -23,15 +22,11 @@ export default function ProductCard({ p, showNew }: { p: Product; showNew?: bool
   const soldOut = p.stock <= 0;
   const off = was && was > price ? Math.round((1 - price / was) * 100) : 0;
   const addNow = () => addProduct(p, { price, liveId: livePrice ? live?.id : undefined });
-  const [wishlisted, setWishlisted] = useState(false);
-
-  useEffect(() => { setWishlisted(isWishlisted(p.id)); }, [p.id]);
+  const wishlisted = !!useWishlist()?.includes(p.id);
 
   function handleWishlist(e: React.MouseEvent) {
     e.preventDefault();
-    const added = toggleWishlist(p.id);
-    setWishlisted(added);
-    window.dispatchEvent(new Event('wishlist-change'));
+    toggleWishlist(p.id);
   }
 
   return (

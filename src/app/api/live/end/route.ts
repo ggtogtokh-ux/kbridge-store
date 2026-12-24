@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { adminClient, cfConfig, requireSeller } from '@/lib/liveServer';
+import { stopRelay } from '@/lib/relayServer';
 import { closeEncoder } from '@/lib/encoderServer';
 
 export const dynamic = 'force-dynamic';
@@ -36,6 +37,7 @@ export async function POST(req: Request) {
   const encoder = session.source === 'encoder';
   // app / OBS lives share one permanent input per store: touch it only if THIS live is the one running
   if (cf && encoder && ['live', 'upcoming'].includes(session.status)) await closeEncoder(cf, session);
+  if (cf && !encoder) await stopRelay(db, cf, session.store_id, session.id);
   if (cf && cfInputId && !encoder) {
     await fetch(`${cf.base}/${cfInputId}`, {
       method: 'PUT',
