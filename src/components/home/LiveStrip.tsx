@@ -9,6 +9,7 @@ import { isWhepUrl } from '@/lib/whep';
 import { WhepPreview } from '@/components/ui/LiveCard';
 import { useI18n } from '@/lib/i18n';
 import { useT } from '@/lib/tx';
+import { followedFirst, useFollowedIds } from '@/lib/follows';
 
 /**
  * Clean "live now" strip for the top of the product feed. Hidden when nothing is on air.
@@ -17,7 +18,8 @@ import { useT } from '@/lib/tx';
 export default function LiveStrip() {
   const { pick } = useI18n();
   const x = useT();
-  const [lives, setLives] = useState<LiveSession[]>([]);
+  const [all, setLives] = useState<LiveSession[]>([]);
+  const lives = followedFirst(all, useFollowedIds(), (l) => l.storeId);
 
   useEffect(() => {
     let alive = true;

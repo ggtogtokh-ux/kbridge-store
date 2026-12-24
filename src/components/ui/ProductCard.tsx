@@ -74,7 +74,7 @@ export default function ProductCard({ p, showNew }: { p: Product; showNew?: bool
       <Link href={`/shop/${p.id}`} className="block pt-4">
         <span className="eyebrow">{p.brand}</span>
         <h3 className="text-[14px] mt-1.5 leading-snug">{p.name}</h3>
-        <div className="mt-2 flex items-baseline gap-2.5 text-[13px] tabular-nums">
+        <div className="mt-2 flex flex-wrap items-baseline gap-x-2.5 whitespace-nowrap text-[13px] tabular-nums">
           <span className={livePrice ? 'text-live' : ''}>{fmtPrice(price)}</span>
           {was && <span className="text-mute line-through text-[12px]">{fmtPrice(was)}</span>}
           {p.stock > 0 && p.stock <= 5 && (

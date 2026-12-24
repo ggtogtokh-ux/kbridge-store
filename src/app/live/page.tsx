@@ -8,12 +8,14 @@ import SignupPromo from '@/components/ui/SignupPromo';
 import UpcomingLives from '@/components/live/UpcomingLives';
 import { supabase } from '@/lib/auth';
 import { mapLiveRow, withHosts } from '@/lib/liveSessions';
+import { followedFirst, useFollowedIds } from '@/lib/follows';
 import { useT } from '@/lib/tx';
 
 export default function LivePage() {
   const x = useT();
   const [lives, setLives] = useState<LiveSession[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const followed = useFollowedIds();
 
   useEffect(() => {
     if (!supabase) { setLoaded(true); return; }
@@ -43,7 +45,7 @@ export default function LivePage() {
   }, []);
 
   const now = lives.filter((l) => l.status === 'live' && l.streamUrl);
-  const replays = lives.filter((l) => l.status === 'replay' && l.hasReplay).slice(0, 12);
+  const replays = followedFirst(lives.filter((l) => l.status === 'replay' && l.hasReplay), followed, (l) => l.storeId).slice(0, 12);
 
   return (
     <div className="bg-[#111] text-ivory min-h-screen pb-16">

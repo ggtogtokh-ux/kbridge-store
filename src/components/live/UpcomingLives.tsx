@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Bell, BellRing, CalendarClock } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import { useT } from '@/lib/tx';
+import { followedFirst, useFollowedIds } from '@/lib/follows';
 import { fetchUpcoming, useReminders, whenLabel, type Schedule } from '@/lib/schedules';
 
 /** Horizontal list of announced lives with a "Remind me" bell. Renders nothing when there are none. */
@@ -15,6 +16,7 @@ export default function UpcomingLives({ dark = false, storeId, className = '' }:
   const router = useRouter();
   const [items, setItems] = useState<Schedule[]>([]);
   const { ids, toggle } = useReminders();
+  const followed = useFollowedIds();
 
   useEffect(() => {
     let alive = true;
@@ -37,7 +39,7 @@ export default function UpcomingLives({ dark = false, storeId, className = '' }:
     <section className={className}>
       <h2 className="text-[15px] font-bold mb-2.5 flex items-center gap-1.5"><CalendarClock size={16} /> {S.upcoming}</h2>
       <div className="flex gap-2.5 overflow-x-auto no-scrollbar -mx-4 px-4 md:mx-0 md:px-0">
-        {items.map((s) => {
+        {followedFirst(items, followed, (s) => s.store_id).map((s) => {
           const on = ids.has(s.id);
           return (
             <div key={s.id} className={`shrink-0 w-[250px] rounded-2xl p-3 ${card}`}>

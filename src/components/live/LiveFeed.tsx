@@ -7,6 +7,7 @@ import { ChevronUp } from 'lucide-react';
 import { type LiveSession, type Product } from '@/lib/catalog';
 import { fetchLiveNow } from '@/lib/liveSessions';
 import { loadLiveItems } from '@/lib/liveItems';
+import { followedFirst, loadFollowedIds } from '@/lib/follows';
 import { useI18n } from '@/lib/i18n';
 import LiveRoom from './LiveRoom';
 
@@ -34,11 +35,11 @@ export default function LiveFeed({ initial, initialItems }: { initial: LiveSessi
   useEffect(() => {
     let alive = true;
     const load = () =>
-      fetchLiveNow().then((rows) => {
+      Promise.all([fetchLiveNow(), loadFollowedIds()]).then(([rows, followed]) => {
         if (!alive) return;
         setList((cur) => {
           const ids = new Set(cur.map((l) => l.id));
-          const add = rows.filter((r) => !ids.has(r.id));
+          const add = followedFirst(rows.filter((r) => !ids.has(r.id)), followed, (r) => r.storeId);
           return add.length ? [...cur, ...add] : cur;
         });
       });

@@ -210,6 +210,7 @@ const mn = {
     mute: 'Дуу хаах / нээх', volume: 'Дууны хэмжээ', speed: 'Хурд', full: 'Бүтэн дэлгэц',
     processing: 'Бичлэгийг бэлдэж байна', processingSub: 'Дөнгөж хадгалсан бичлэг хэдэн минутын дараа бэлэн болно. Бэлэн болмогц өөрөө нээгдэнэ.',
   },
+  follow: { stores: 'Дагасан дэлгүүр', tab: 'Дагасан', moreReplays: 'Бусад бичлэг' },
   notFound: { title: 'Хуудас олдсонгүй', sub: 'Та хайж буй хуудас устгагдсан, нэр нь өөрчлөгдсөн эсвэл байхгүй байна.' },
 };
 
@@ -419,6 +420,7 @@ const ko: X = {
     mute: '음소거 전환', volume: '볼륨', speed: '재생 속도', full: '전체 화면',
     processing: '영상을 준비하고 있어요', processingSub: '방금 저장한 영상은 몇 분 뒤에 볼 수 있어요. 준비되면 자동으로 열려요.',
   },
+  follow: { stores: '팔로우한 스토어', tab: '팔로잉', moreReplays: '다른 다시보기' },
   notFound: { title: '페이지를 찾을 수 없습니다', sub: '찾으시는 페이지가 삭제되었거나 주소가 변경되었습니다.' },
 };
 
@@ -626,6 +628,7 @@ const en: X = {
     mute: 'Mute / unmute', volume: 'Volume', speed: 'Speed', full: 'Full screen',
     processing: 'Preparing the video', processingSub: 'A live that was just saved is ready in a few minutes. It will open by itself.',
   },
+  follow: { stores: 'Stores you follow', tab: 'Following', moreReplays: 'More replays' },
   notFound: { title: 'Page not found', sub: "The page you're looking for was removed, renamed or doesn't exist." },
 };
 

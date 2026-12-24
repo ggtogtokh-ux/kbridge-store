@@ -24,7 +24,12 @@ const thumbBase = (src: string) => src.match(/^(https:\/\/[^/]+\/[a-f0-9]{30,})\
  * YouTube-style player for saved lives (HLS): seek bar, ±10 s, volume, speed, fullscreen, keyboard,
  * resume where you left off. Never starts muted: if the browser blocks autoplay, the play button waits for a tap.
  */
-export default function ReplayPlayer({ src, poster, id }: { src: string; poster?: string; id: string }) {
+export default function ReplayPlayer({ src, poster, id, top, onSize }: {
+  src: string; poster?: string; id: string;
+  /** shown over the top edge together with the controls */
+  top?: React.ReactNode;
+  onSize?: (width: number, height: number) => void;
+}) {
   const L = useT().player;
   const box = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -177,7 +182,13 @@ export default function ReplayPlayer({ src, poster, id }: { src: string; poster?
     const el = box.current;
     const v = video.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
     if (document.fullscreenElement) document.exitFullscreen();
-    else if (el?.requestFullscreen) el.requestFullscreen().catch(() => {});
+    else if (el?.requestFullscreen) {
+      el.requestFullscreen().then(() => {
+        // phones: turn a wide video sideways by itself (Android; other browsers ignore it)
+        const o = screen.orientation as ScreenOrientation & { lock?: (t: string) => Promise<void> };
+        if (v && v.videoWidth > v.videoHeight) o?.lock?.('landscape').catch(() => {});
+      }).catch(() => {});
+    }
     else v?.webkitEnterFullscreen?.(); // iPhone
   }, []);
 
@@ -247,6 +258,7 @@ export default function ReplayPlayer({ src, poster, id }: { src: string; poster?
         playsInline
         preload="metadata"
         className="absolute inset-0 w-full h-full object-contain"
+        onLoadedMetadata={(e) => onSize?.(e.currentTarget.videoWidth, e.currentTarget.videoHeight)}
         onPlay={() => { setPlaying(true); setStarted(true); setEnded(false); wake(); }}
         onPause={() => setPlaying(false)}
         onEnded={() => { setEnded(true); store.set(posKey, '0'); }}
@@ -282,13 +294,17 @@ export default function ReplayPlayer({ src, poster, id }: { src: string; poster?
         <span className="absolute left-1/2 top-1/2 -ml-6 -mt-6 w-12 h-12 border-[3px] border-white/25 border-t-white rounded-full animate-spin pointer-events-none" />
       ) : visible && (
         <div className="absolute inset-0 flex items-center justify-center gap-8 pointer-events-none">
-          {started && <button onClick={() => skip(-SKIP)} aria-label={L.back} className="pointer-events-auto sm:hidden w-12 h-12 rounded-full bg-black/45 flex items-center justify-center"><RotateCcw size={22} /></button>}
+          {started && <button onClick={() => skip(-SKIP)} aria-label={L.back} className="pointer-events-auto pointer-fine:hidden w-12 h-12 rounded-full bg-black/45 flex items-center justify-center"><RotateCcw size={22} /></button>}
           <button onClick={toggle} aria-label={playing ? L.pause : L.play}
-            className={`pointer-events-auto w-[68px] h-[68px] rounded-full bg-black/55 flex items-center justify-center ${playing ? 'sm:hidden' : ''}`}>
+            className={`pointer-events-auto w-[68px] h-[68px] rounded-full bg-black/55 flex items-center justify-center ${playing ? 'pointer-fine:hidden' : ''}`}>
             {playing ? <Pause size={30} className="fill-white" /> : ended ? <RotateCcw size={30} /> : <Play size={32} className="fill-white ml-1" />}
           </button>
-          {started && <button onClick={() => skip(SKIP)} aria-label={L.fwd} className="pointer-events-auto sm:hidden w-12 h-12 rounded-full bg-black/45 flex items-center justify-center"><RotateCw size={22} /></button>}
+          {started && <button onClick={() => skip(SKIP)} aria-label={L.fwd} className="pointer-events-auto pointer-fine:hidden w-12 h-12 rounded-full bg-black/45 flex items-center justify-center"><RotateCw size={22} /></button>}
         </div>
+      )}
+
+      {top && (
+        <div className={`absolute inset-x-0 top-0 bg-gradient-to-b from-black/50 to-transparent transition-opacity ${visible || state !== 'ready' ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>{top}</div>
       )}
 
       {/* controls */}
@@ -298,7 +314,7 @@ export default function ReplayPlayer({ src, poster, id }: { src: string; poster?
             <div
               ref={bar}
               role="slider" tabIndex={0} aria-label={L.seek} aria-valuemin={0} aria-valuemax={Math.floor(dur)} aria-valuenow={Math.floor(shown)} aria-valuetext={clock(shown)}
-              className="group relative h-6 flex items-center cursor-pointer touch-none outline-none"
+              className="group relative h-6 pointer-coarse:h-9 flex items-center cursor-pointer touch-none outline-none"
               onPointerDown={(e) => { if (!dur) return; e.currentTarget.setPointerCapture(e.pointerId); setDrag(at(e.clientX) * dur); }}
               onPointerMove={barMove}
               onPointerUp={(e) => { if (drag !== null) { seek(at(e.clientX) * dur); setDrag(null); } if (e.pointerType !== 'mouse') setHover(null); wake(); }}
@@ -308,7 +324,7 @@ export default function ReplayPlayer({ src, poster, id }: { src: string; poster?
               <div className="relative w-full h-1 group-hover:h-1.5 bg-white/30 rounded-full transition-[height]">
                 <div className="absolute inset-y-0 left-0 bg-white/40 rounded-full" style={{ width: `${dur ? Math.min(100, (buffered / dur) * 100) : 0}%` }} />
                 <div className="absolute inset-y-0 left-0 bg-live rounded-full" style={{ width: `${pct}%` }} />
-                <span className="absolute top-1/2 -mt-[7px] -ml-[7px] w-3.5 h-3.5 rounded-full bg-live group-focus-visible:ring-2 ring-white" style={{ left: `${pct}%` }} />
+                <span className="absolute top-1/2 -mt-[7px] -ml-[7px] w-3.5 h-3.5 rounded-full bg-live pointer-coarse:scale-125 group-focus-visible:ring-2 ring-white" style={{ left: `${pct}%` }} />
               </div>
               {tip && dur > 0 && (
                 <div className="absolute bottom-6 -translate-x-1/2 flex flex-col items-center gap-1 pointer-events-none" style={{ left: `clamp(70px, ${tip.x * 100}%, calc(100% - 70px))` }}>
@@ -319,16 +335,16 @@ export default function ReplayPlayer({ src, poster, id }: { src: string; poster?
             </div>
 
             <div className="flex items-center gap-0.5">
-              <button onClick={toggle} aria-label={playing ? L.pause : L.play} className={ctl}>
+              <button onClick={toggle} aria-label={playing ? L.pause : L.play} className={`${ctl} pointer-coarse:hidden`}>
                 {playing ? <Pause size={20} className="fill-white" /> : ended ? <RotateCcw size={20} /> : <Play size={20} className="fill-white" />}
               </button>
-              <button onClick={() => skip(-SKIP)} aria-label={L.back} className={`${ctl} !hidden sm:!flex`}><RotateCcw size={18} /></button>
-              <button onClick={() => skip(SKIP)} aria-label={L.fwd} className={`${ctl} !hidden sm:!flex`}><RotateCw size={18} /></button>
+              <button onClick={() => skip(-SKIP)} aria-label={L.back} className={`${ctl} !hidden pointer-fine:!flex`}><RotateCcw size={18} /></button>
+              <button onClick={() => skip(SKIP)} aria-label={L.fwd} className={`${ctl} !hidden pointer-fine:!flex`}><RotateCw size={18} /></button>
               <button onClick={toggleMute} aria-label={L.mute} className={ctl}><VolIcon size={20} /></button>
               <input
                 type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume} aria-label={L.volume}
                 onChange={(e) => setVol(Number(e.target.value))}
-                className="hidden sm:block w-20 h-1 accent-white cursor-pointer"
+                className="hidden pointer-fine:block w-20 h-1 accent-white cursor-pointer"
               />
               <span className="ml-2 text-[12.5px] tabular-nums whitespace-nowrap">{clock(shown)} / {clock(dur)}</span>
               <span className="flex-1" />

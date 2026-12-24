@@ -8,7 +8,7 @@ import { loadLiveItems } from '@/lib/liveItems';
 import { isWhepUrl } from '@/lib/whep';
 import { useI18n } from '@/lib/i18n';
 import { WhepPreview } from '@/components/ui/LiveCard';
-import { useFollow } from '@/lib/follows';
+import { followedFirst, useFollow, useFollowedIds } from '@/lib/follows';
 import { useT } from '@/lib/tx';
 
 function GridCard({ live, items, hot }: { live: LiveSession; items: Product[]; hot: boolean }) {
@@ -84,7 +84,8 @@ function GridCard({ live, items, hot }: { live: LiveSession; items: Product[]; h
 export default function LiveGrid({ lives }: { lives: LiveSession[] }) {
   const { pick } = useI18n();
   const x = useT();
-  const [tab, setTab] = useState<'all' | 'rank' | Category>('all');
+  const [tab, setTab] = useState<'all' | 'follow' | 'rank' | Category>('all');
+  const followed = useFollowedIds();
   const [items, setItems] = useState<Record<string, Product[]>>({});
   const key = lives.map((l) => l.id).join(',');
   useEffect(() => {
@@ -98,13 +99,15 @@ export default function LiveGrid({ lives }: { lives: LiveSession[] }) {
   const hotIds = useMemo(() => new Set(byViewers.filter((l) => l.viewers > 0).slice(0, 2).map((l) => l.id)), [byViewers]);
 
   const shown = useMemo(() => {
-    if (tab === 'all') return lives;
+    if (tab === 'all') return followedFirst(lives, followed, (l) => l.storeId);
+    if (tab === 'follow') return lives.filter((l) => l.storeId && followed.has(l.storeId));
     if (tab === 'rank') return byViewers;
     return lives.filter((l) => (items[l.id] ?? []).some((p) => p.cat === tab));
-  }, [tab, lives, byViewers, items]);
+  }, [tab, lives, byViewers, items, followed]);
 
-  const tabs: { key: 'all' | 'rank' | Category; label: string }[] = [
+  const tabs: { key: 'all' | 'follow' | 'rank' | Category; label: string }[] = [
     { key: 'all', label: x.common.all },
+    ...(followed.size ? [{ key: 'follow' as const, label: x.follow.tab }] : []),
     { key: 'rank', label: x.live.rank },
     ...categories.filter((c) => c.key !== 'all').map((c) => ({ key: c.key as Category, label: pick(c.label) })),
   ];

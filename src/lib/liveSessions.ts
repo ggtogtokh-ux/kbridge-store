@@ -74,6 +74,16 @@ export async function fetchLiveNow(): Promise<LiveSession[]> {
   return withHosts((data as Record<string, unknown>[]).map(mapLiveRow).filter((l) => l.status === 'live'));
 }
 
+/** Public saved lives, newest first. */
+export async function fetchReplays(limit = 30): Promise<LiveSession[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('live_sessions').select('*').eq('status', 'replay').not('stream_url', 'is', null)
+    .order('created_at', { ascending: false }).limit(limit);
+  if (error) { console.error('[fetchReplays]', error.message); return []; }
+  return withHosts((data as Record<string, unknown>[]).map(mapLiveRow).filter((l) => l.hasReplay));
+}
+
 /** Attach store name + logo to sessions (host shown on the live screen). */
 export async function withHosts(lives: LiveSession[]): Promise<LiveSession[]> {
   const ids = [...new Set(lives.map((l) => l.storeId).filter(Boolean))] as string[];

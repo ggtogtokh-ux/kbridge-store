@@ -11,8 +11,12 @@ import { useT } from '@/lib/tx';
 import ProductCard from '@/components/ui/ProductCard';
 import SignupPromo from '@/components/ui/SignupPromo';
 import LiveStrip from './LiveStrip';
+import FollowedStores from './FollowedStores';
+import { followedFirst, useFollowedIds } from '@/lib/follows';
 import UpcomingLives from '@/components/live/UpcomingLives';
 import { InstallBanner } from '@/components/pwa/AppCards';
+
+const FOLLOW_CHIP = { key: 'follow' as const, label: { mn: '', ko: '', en: '' } };
 
 type Sort = 'new' | 'low' | 'high' | 'sale';
 
@@ -22,7 +26,8 @@ export default function HomeFeed() {
   const x = useT();
   const router = useRouter();
   const [items, setItems] = useState<Product[] | null>(null);
-  const [cat, setCat] = useState<Category | 'all'>('all');
+  const [cat, setCat] = useState<Category | 'all' | 'follow'>('all');
+  const followed = useFollowedIds();
   const [sort, setSort] = useState<Sort>('new');
   const [q, setQ] = useState('');
 
@@ -32,12 +37,14 @@ export default function HomeFeed() {
 
   const shown = useMemo(() => {
     let list = [...(items ?? [])];
-    if (cat !== 'all') list = list.filter((p) => p.cat === cat);
+    if (cat === 'follow') list = list.filter((p) => p.storeId && followed.has(p.storeId));
+    else if (cat !== 'all') list = list.filter((p) => p.cat === cat);
+    if (sort === 'new') list = followedFirst(list, followed, (p) => p.storeId);
     if (sort === 'low') list.sort((a, b) => a.price - b.price);
     if (sort === 'high') list.sort((a, b) => b.price - a.price);
     if (sort === 'sale') list = list.filter((p) => p.orig && p.orig > p.price);
     return list;
-  }, [items, cat, sort]);
+  }, [items, cat, sort, followed]);
 
   const sorts: [Sort, string][] = [['new', x.home.sortNew], ['sale', x.live.sale], ['low', x.home.sortLow], ['high', x.home.sortHigh]];
 
@@ -60,6 +67,7 @@ export default function HomeFeed() {
       </form>
 
       <LiveStrip />
+      <FollowedStores />
       <UpcomingLives />
       <SignupPromo />
       <InstallBanner />
@@ -67,13 +75,13 @@ export default function HomeFeed() {
       {/* categories + sort (sticky under the top bar) */}
       <div className="sticky top-[var(--nav-h)] z-20 -mx-4 px-4 md:mx-0 md:px-0 py-2 bg-ivory/95 backdrop-blur">
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
-          {categories.map((c) => (
+          {[categories[0], ...(followed.size ? [FOLLOW_CHIP] : []), ...categories.slice(1)].map((c) => (
             <button
               key={c.key}
               onClick={() => setCat(c.key)}
               className={`shrink-0 h-9 px-4 rounded-full text-[13px] border transition-colors ${cat === c.key ? 'bg-ink text-ivory border-ink' : 'border-line text-ink'}`}
             >
-              {pick(c.label)}
+              {c.key === 'follow' ? x.follow.tab : pick(c.label)}
             </button>
           ))}
         </div>
