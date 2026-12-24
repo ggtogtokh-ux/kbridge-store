@@ -49,11 +49,3 @@ export function useCoupons() {
 export function bestCoupon(coupons: Coupon[], total: number): Coupon | null {
   return coupons.filter((c) => isUsable(c, total)).sort((a, b) => b.amount - a.amount)[0] ?? null;
 }
-
-/** Mark a coupon as used for an order. */
-export async function redeemCoupon(couponId: string, orderId: string): Promise<boolean> {
-  if (!supabase) return false;
-  const { data, error } = await supabase.rpc('redeem_coupon', { p_coupon: couponId, p_order: orderId });
-  if (error) { console.error('[redeemCoupon]', error.message); return false; }
-  return data === true;
-}

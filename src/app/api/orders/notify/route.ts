@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     const sum = os.reduce((t, o) => t + Number(o.total ?? 0), 0);
     const first = os[0];
     sent += await pushToUsers(db, [st.owner_id, ...admins], {
-      title: `🛍 Шинэ захиалга — ${st.name}`,
+      title: `🛍 Шинэ захиалга (төлбөр хүлээгдэж байна) — ${st.name}`,
       body: `${first.product_name ?? 'Бараа'} ×${first.quantity}${os.length > 1 ? ` +${os.length - 1}` : ''} · ${won(sum)}`,
       url: '/dashboard?tab=orders',
       tag: `order-${first.id}`,

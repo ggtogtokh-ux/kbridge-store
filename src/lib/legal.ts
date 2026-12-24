@@ -11,7 +11,7 @@ export const terms: Record<Lang, LegalDoc> = {
     eyebrow: 'KBridge.Store', title: 'Үйлчилгээний нөхцөл', updated: 'Сүүлд шинэчлэгдсэн: 2026 оны 12 сар',
     sections: [
       { h: '1. Ерөнхий нөхцөл', p: ['KBridge.Store вэбсайтад нэвтэрснээр та энэхүү үйлчилгээний нөхцөлийг зөвшөөрч байна. Манай платформ Монгол дахь Солонгосын бараа, бүтээгдэхүүний лайв шоппингийг дэмждэг.'] },
-      { h: '2. Захиалга, төлбөр', p: ['Захиалга өгснөөр та барааны үнийг төлөх үүрэгтэй болно.', 'Төлбөрийг бэлэн мөнгө, карт болон банкны шилжүүлгээр хийж болно.', 'Захиалга баталгаажсаны дараа и-мэйл эсвэл утсаар мэдэгдэл ирнэ.'] },
+      { h: '2. Захиалга, төлбөр', p: ['Захиалга өгснөөр та барааны үнийг төлөх үүрэгтэй болно.', 'Төлбөрийг QPay-ээр (банкны апп) төлнө. 24 цагийн дотор төлөөгүй захиалга автоматаар цуцлагдана.', 'Захиалга баталгаажсаны дараа и-мэйл эсвэл утсаар мэдэгдэл ирнэ.'] },
       { h: '3. Хүргэлт', p: ['Хүргэлтийн нөхцөл, хугацаа, үнийн мэдээллийг [хүргэлтийн бодлого](/shipping) хуудаснаас үзнэ үү.'] },
       { h: '4. Буцаалт, солилт', p: ['Бараа хүлээн авснаас хойш 7 хоногийн дотор буцааж болно. Гэмтэлтэй, буруу бараа ирсэн тохиолдолд бүрэн буцаалт хийнэ. Дэлгэрэнгүйг [хүргэлт & буцаалт](/shipping) хуудаснаас үзнэ үү.'] },
       { h: '5. Лайв шоппинг', p: ['Лайв дамжуулалтын үеэр тусгай үнэ болон урамшуулал нэмэгдэж болно. Лайвын үнэ зөвхөн дамжуулалтын хугацаанд хүчинтэй.'] },
@@ -23,7 +23,7 @@ export const terms: Record<Lang, LegalDoc> = {
     eyebrow: 'KBridge.Store', title: '이용약관', updated: '최종 업데이트: 2026년 12월',
     sections: [
       { h: '1. 일반 조항', p: ['KBridge.Store 웹사이트를 이용함으로써 귀하는 본 이용약관에 동의합니다. 본 플랫폼은 몽골에서 한국 상품의 라이브 쇼핑을 지원합니다.'] },
-      { h: '2. 주문 및 결제', p: ['주문을 하시면 상품 대금을 결제할 의무가 발생합니다.', '결제는 현금, 카드 및 계좌이체로 가능합니다.', '주문이 확인되면 이메일 또는 전화로 안내해 드립니다.'] },
+      { h: '2. 주문 및 결제', p: ['주문을 하시면 상품 대금을 결제할 의무가 발생합니다.', '결제는 QPay(은행 앱)로 진행됩니다. 24시간 안에 결제하지 않은 주문은 자동으로 취소됩니다.', '주문이 확인되면 이메일 또는 전화로 안내해 드립니다.'] },
       { h: '3. 배송', p: ['배송 조건, 기간, 요금은 [배송 정책](/shipping) 페이지에서 확인하세요.'] },
       { h: '4. 반품 및 교환', p: ['상품 수령 후 7일 이내에 반품할 수 있습니다. 파손되었거나 잘못된 상품이 도착한 경우 전액 환불해 드립니다. 자세한 내용은 [배송 & 반품](/shipping) 페이지를 참조하세요.'] },
       { h: '5. 라이브 쇼핑', p: ['라이브 방송 중에는 특별 가격 및 혜택이 제공될 수 있습니다. 라이브 가격은 방송 시간 동안에만 유효합니다.'] },
@@ -35,7 +35,7 @@ export const terms: Record<Lang, LegalDoc> = {
     eyebrow: 'KBridge.Store', title: 'Terms of Service', updated: 'Last updated: December 2026',
     sections: [
       { h: '1. General', p: ['By using the KBridge.Store website you agree to these Terms of Service. Our platform supports live shopping for Korean products in Mongolia.'] },
-      { h: '2. Orders & payment', p: ['By placing an order you agree to pay the price of the items.', 'Payment can be made by cash, card or bank transfer.', 'Once your order is confirmed you will be notified by email or phone.'] },
+      { h: '2. Orders & payment', p: ['By placing an order you agree to pay the price of the items.', 'Payment is made with QPay (bank app). Orders not paid within 24 hours are cancelled automatically.', 'Once your order is confirmed you will be notified by email or phone.'] },
       { h: '3. Shipping', p: ['See the [shipping policy](/shipping) page for delivery terms, times and fees.'] },
       { h: '4. Returns & exchanges', p: ['Items can be returned within 7 days of receipt. Damaged or incorrect items are fully refunded. See [shipping & returns](/shipping) for details.'] },
       { h: '5. Live shopping', p: ['Special prices and promotions may be offered during live streams. Live prices are valid only during the broadcast.'] },

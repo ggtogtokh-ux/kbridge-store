@@ -11,7 +11,7 @@ import { isWishlisted, toggleWishlist } from '@/lib/wishlist';
 import { useT } from '@/lib/tx';
 
 export default function ProductCard({ p, showNew }: { p: Product; showNew?: boolean }) {
-  const { add } = useCart();
+  const { addProduct } = useCart();
   const { d, lang } = useI18n();
   const x = useT();
   const isKo = lang === 'ko';
@@ -63,7 +63,7 @@ export default function ProductCard({ p, showNew }: { p: Product; showNew?: bool
         </button>
 
         <button
-          onClick={() => add({ productId: p.id, name: p.name, brand: p.brand, img: p.img, price, size: p.sizes?.[Math.floor(p.sizes.length / 2)], liveId: livePrice ? live?.id : undefined })}
+          onClick={() => addProduct(p, { price, liveId: livePrice ? live?.id : undefined })}
           className="absolute inset-x-3 bottom-3 h-11 bg-ivory/95 backdrop-blur translate-y-[calc(100%+12px)] group-hover:translate-y-0 transition-transform duration-500 ease-out hover:bg-ink hover:text-ivory"
           style={{ fontSize: isKo ? 13 : 10.5, letterSpacing: isKo ? '0.06em' : '0.2em', textTransform: isKo ? 'none' : 'uppercase' }}
         >

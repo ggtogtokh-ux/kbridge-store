@@ -82,7 +82,7 @@ export default function TrackPage() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium truncate">{o.product_name ?? x.common.product}</p>
-                    <p className="text-xs text-stone mt-0.5">{x.common.pcs(o.quantity)} · {new Date(o.created_at).toLocaleDateString('mn-MN')}</p>
+                    <p className="text-xs text-stone mt-0.5">{[o.size, o.color, x.common.pcs(o.quantity)].filter(Boolean).join(' · ')} · {new Date(o.created_at).toLocaleDateString('mn-MN')}</p>
                     {o.address && <p className="text-xs text-mute mt-0.5 truncate">{o.address}</p>}
                     <TrackingLine carrier={o.carrier} tracking={o.tracking_number} className="mt-1" />
                   </div>

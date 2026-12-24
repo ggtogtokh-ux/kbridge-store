@@ -10,11 +10,12 @@ import VideoPlayer from './VideoPlayer';
 import { useI18n } from '@/lib/i18n';
 import { useAuth, supabase } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
-import { createOrder } from '@/lib/db';
+import { placeOrder, useQuote } from '@/lib/order';
+import OptionPicker, { hasOptions, needsChoice, type Choice } from '@/components/ui/OptionPicker';
 import { useT } from '@/lib/tx';
 import { useFollow } from '@/lib/follows';
 import { useMyStoreId } from '@/lib/myStore';
-import { useCoupons, redeemCoupon } from '@/lib/coupons';
+import { useCoupons } from '@/lib/coupons';
 import CouponPicker from '@/components/ui/CouponPicker';
 import SignupPromo from '@/components/ui/SignupPromo';
 import QPayPay from '@/components/ui/QPayPay';
@@ -32,7 +33,7 @@ type RoomProps = {
 };
 
 export default function LiveRoom({ live, items, others, immersive, onClose }: RoomProps) {
-  const { add, lines: cartLines, total: cartTotal, setOpen: setCartOpen, setQty } = useCart();
+  const { addProduct, lines: cartLines, total: cartTotal, setOpen: setCartOpen, setQty } = useCart();
   const { d, pick } = useI18n();
   const { user } = useAuth();
   const router = useRouter();
@@ -53,7 +54,6 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
   const isLive = live.status === 'live';
 
   const [pinned, setPinned] = useState(0);
-  const [size, setSize] = useState<Record<string, string>>({});
   const [viewers, setViewers] = useState(live.viewers);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [draft, setDraft] = useState('');
@@ -270,26 +270,29 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
 
   const buy = (item: Product) => {
     const lp = live.livePrices?.[item.id];
-    add({
-      productId: item.id, name: item.name, brand: item.brand, img: item.img,
+    addProduct(item, {
       price: lp ?? item.price,
-      size: size[item.id] ?? item.sizes?.[0],
-      liveId: lp && isLive ? live.id : undefined,
+      liveId: isLive ? live.id : undefined,
+      quiet: immersive, // stay in the live; cart is shown in the product sheet
+      onAdded: () => {
+        if (!isLive) return;
+        const name = maskedMe();
+        pushActivity('cart', name);
+        channelRef.current?.send({ type: 'broadcast', event: 'activity', payload: { kind: 'cart', name } });
+      },
     });
-    if (immersive) setCartOpen(false); // stay in the live; cart is shown in the product sheet
-    if (isLive) {
-      const name = maskedMe();
-      pushActivity('cart', name);
-      channelRef.current?.send({ type: 'broadcast', event: 'activity', payload: { kind: 'cart', name } });
-    }
   };
 
   const orderLivePrice = orderProduct
     ? (isLive ? (live.livePrices?.[orderProduct.id] ?? orderProduct.price) : orderProduct.price)
     : 0;
-  const orderCoupon = coupons.find((c) => c.id === couponId) ?? null;
-  const orderDiscount = orderCoupon ? Math.min(orderCoupon.amount, orderLivePrice) : 0;
-  const orderPay = Math.max(0, orderLivePrice - orderDiscount);
+  const [choice, setChoice] = useState<Choice>({});
+  const [warnChoice, setWarnChoice] = useState(false);
+  const chosen = !!orderProduct && !needsChoice(orderProduct, choice);
+  const orderItems = orderProduct ? [{ productId: orderProduct.id, qty: 1, ...choice, liveId: isLive ? live.id : null }] : [];
+  const { quote, failed: quoteFailed, reload: requote } = useQuote(orderItems, couponId, chosen && !payOrderId);
+  const quoteErr = quote?.lines[0]?.error;
+  const openOrder = (item: Product) => { setChoice({}); setWarnChoice(false); setOrderErr(''); setOrderProduct(item); };
 
   const mm = String(Math.floor(secs / 60)).padStart(2, '0');
   const ss = String(secs % 60).padStart(2, '0');
@@ -301,7 +304,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
       {showSheet && (
         <div className="fixed inset-0 z-[80] flex flex-col justify-end">
           <div className="absolute inset-0 bg-ink/50" onClick={() => { setShowSheet(false); setSheetProduct(null); }} />
-          <div className="relative bg-ivory rounded-t-2xl max-h-[80vh] flex flex-col z-10">
+          <div className="relative bg-ivory text-ink rounded-t-2xl max-h-[80vh] flex flex-col z-10">
             <div className="flex items-center justify-between px-5 py-4 border-b border-line">
               {sheetProduct ? (
                 <button onClick={() => setSheetProduct(null)} className="flex items-center gap-1 text-sm text-stone">
@@ -369,7 +372,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                     {t.add}
                   </button>
                   <button
-                    onClick={() => { setOrderProduct(sheetProduct); setShowSheet(false); setSheetProduct(null); }}
+                    onClick={() => { openOrder(sheetProduct); setShowSheet(false); setSheetProduct(null); }}
                     className="flex-1 btn btn-ink h-12 text-sm"
                   >
                     {t.buyNow}
@@ -385,7 +388,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
       {orderProduct && (
         <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center">
           <div className="absolute inset-0 bg-ink/50" onClick={() => { if (!ordering) { setOrderProduct(null); setOrderDone(false); setPayOrderId(null); } }} />
-          <div className="relative bg-ivory w-full sm:max-w-md sm:mx-4 max-h-[90vh] overflow-y-auto z-10">
+          <div className="relative bg-ivory text-ink w-full sm:max-w-md sm:mx-4 max-h-[90vh] overflow-y-auto z-10">
             <div className="flex items-center justify-between px-5 py-4 border-b border-line">
               <span className="text-sm font-medium">{t.placeOrder}</span>
               {!ordering && <button onClick={() => { setOrderProduct(null); setOrderDone(false); setPayOrderId(null); }}><X size={18} className="text-stone" /></button>}
@@ -422,6 +425,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                     </div>
                   </div>
                 </div>
+                {hasOptions(orderProduct) && <OptionPicker p={orderProduct} value={choice} onChange={setChoice} warn={warnChoice} />}
                 <div className="space-y-3">
                   <div>
                     <label className="eyebrow block mb-1.5">{t.formName}</label>
@@ -452,48 +456,34 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                   </div>
                 </div>
                 <CouponPicker coupons={coupons} total={orderLivePrice} value={couponId} onChange={setCouponId} />
-                {orderDiscount > 0 && (
-                  <div className="flex justify-between text-[13px]">
-                    <span className="text-live">{x.coupon.discount} −{fmtPrice(orderDiscount)}</span>
-                    <span className="font-semibold tabular-nums">{x.coupon.pay}: {fmtPrice(orderPay)}</span>
+                {quote && (
+                  <div className="text-[13px] space-y-1">
+                    {quote.discount > 0 && <p className="flex justify-between text-live"><span>{x.coupon.discount}</span><span className="tabular-nums">−{fmtPrice(quote.discount)}</span></p>}
+                    <p className="flex justify-between text-stone"><span>{x.order.shipping}</span><span className="tabular-nums">{quote.shipping > 0 ? fmtPrice(quote.shipping) : x.order.free}</span></p>
+                    <p className="flex justify-between text-[15px] font-bold"><span>{x.coupon.pay}</span><span className="tabular-nums">{fmtPrice(quote.total)}</span></p>
                   </div>
                 )}
+                {quoteErr && <p className="text-xs text-live">{x.order.err[quoteErr]}</p>}
+                {quoteFailed && <button onClick={requote} className="text-xs text-live underline">{x.order.quoteFail}</button>}
                 {orderErr && <p className="text-xs text-live bg-live/10 px-3 py-2">{orderErr}</p>}
                 <button
-                  disabled={ordering || !orderForm.name || !orderForm.phone}
+                  disabled={ordering || !orderForm.name || !orderForm.phone || !orderForm.address.trim() || (chosen && (!quote || !!quoteErr))}
                   onClick={async () => {
                     if (!user) { router.push(`/login?from=${encodeURIComponent(window.location.pathname)}`); return; }
+                    if (!chosen) { setWarnChoice(true); return; }
+                    if (!quote || quoteErr) return;
                     setOrdering(true);
                     setOrderErr('');
-                    const isUuid = /^[0-9a-f-]{36}$/.test(orderProduct.id);
-                    const result = await createOrder({
-                      buyer_id: user?.id ?? null,
-                      buyer_email: user?.email ?? null,
-                      product_id: isUuid ? orderProduct.id : null,
-                      product_name: orderProduct.name,
-                      store_id: orderProduct.storeId ?? null,
-                      live_id: isLive ? live.id : null,
-                      quantity: 1,
-                      unit_price: orderLivePrice,
-                      total: orderPay,
-                      ...(orderDiscount > 0 ? { discount: orderDiscount } : {}),
-                      status: 'pending',
-                      customer_name: orderForm.name || null,
-                      phone: orderForm.phone || null,
-                      address: orderForm.address || null,
-                    });
+                    const r = await placeOrder(orderItems, orderForm, quote.discount > 0 ? couponId : null, quote.total);
                     setOrdering(false);
-                    if (!result) {
-                      setOrderErr(x.live.orderErr);
+                    if (r.error) {
+                      setOrderErr((x.order.err as Record<string, string>)[r.error.code] ?? x.live.orderErr);
+                      requote();
                       return;
                     }
-                    if (orderDiscount > 0 && orderCoupon) {
-                      await redeemCoupon(orderCoupon.id, result.id);
-                      setCouponId(null);
-                      reloadCoupons();
-                    }
+                    if (quote.discount > 0) { setCouponId(null); reloadCoupons(); }
                     if (user) rememberCheckout(user.id, myProfile, orderForm);
-                    setPayOrderId(result.id); // → QPay
+                    setPayOrderId(r.ids[0]); // → QPay
                     if (isLive) {
                       setMsgs(m => [...m, { id: idRef.current++, user: '__me__', text: orderProduct.name, kind: 'order' }]);
                       const name = maskedMe();
@@ -758,7 +748,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                               {x.live.addCart}
                             </button>
                             <button
-                              onClick={() => { setGripSheet(false); setOrderProduct(it); }}
+                              onClick={() => { setGripSheet(false); openOrder(it); }}
                               disabled={it.stock === 0}
                               className="h-9 px-3.5 rounded-full border border-live text-live text-[12.5px] font-semibold flex items-center gap-1 disabled:opacity-40"
                             >
@@ -831,7 +821,9 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
               <img src={live.hostAvatar} alt="" className="w-9 h-9 rounded-full object-cover ring-1 ring-ivory/50" />
               <div>
                 <p className="text-[13px] leading-tight">@{live.host}</p>
-                <button className="text-[10px] tracking-[0.18em] uppercase text-ivory/70 hover:text-ivory">{t.follow}</button>
+                {follow.canFollow && (
+                  <button onClick={follow.toggle} className="text-[10px] tracking-[0.18em] uppercase text-ivory/70 hover:text-ivory">{follow.following ? `✓ ${x.live.following}` : `+ ${x.live.follow}`}</button>
+                )}
               </div>
             </div>
             <div className="flex flex-col items-end gap-2">
@@ -1009,22 +1001,9 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                   <span className={`text-xl ${livePrice && isLive ? 'text-live' : ''}`}>{fmtPrice(isLive ? price : p.price)}</span>
                   {livePrice && isLive && <span className="text-mute line-through text-sm">{fmtPrice(p.price)}</span>}
                 </div>
-                {p.sizes && (
-                  <div className="flex flex-wrap gap-1.5 mt-5">
-                    {p.sizes.map((s) => {
-                      const sel = (size[p.id] ?? p.sizes![0]) === s;
-                      return (
-                        <button key={s} onClick={() => setSize({ ...size, [p.id]: s })}
-                          className={`min-w-10 h-9 px-2.5 text-[12px] border transition-colors ${sel ? 'border-ink bg-ink text-ivory' : 'border-line hover:border-ink'}`}>
-                          {s}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
                 <div className="mt-6 flex gap-2">
                   <button onClick={() => buy(p)} className="btn btn-line flex-1">{isLive ? t.buyLive : t.add}</button>
-                  <button onClick={() => setOrderProduct(p)} className="btn btn-ink flex-1">{t.buyNow}</button>
+                  <button onClick={() => openOrder(p)} className="btn btn-ink flex-1">{t.buyNow}</button>
                 </div>
                 <p className="text-[11px] text-stone mt-2">{p.stock <= 8 ? t.stock(p.stock) : t.inStock}</p>
               </div>
@@ -1083,7 +1062,7 @@ export default function LiveRoom({ live, items, others, immersive, onClose }: Ro
                             {t.addShort}
                           </button>
                           <button
-                            onClick={() => setOrderProduct(it)}
+                            onClick={() => openOrder(it)}
                             className="flex-1 h-8 bg-ink text-ivory text-[9.5px] tracking-[0.15em] uppercase hover:bg-gold hover:text-ink transition-colors"
                           >
                             {t.buyNow}

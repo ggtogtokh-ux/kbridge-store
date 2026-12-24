@@ -8,8 +8,8 @@ import { useCart } from '@/lib/cart';
 import { fmtPrice } from '@/lib/catalog';
 import { useI18n } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth';
-import { createOrder } from '@/lib/db';
-import { useCoupons, redeemCoupon } from '@/lib/coupons';
+import { optionText, placeOrder, useQuote } from '@/lib/order';
+import { useCoupons } from '@/lib/coupons';
 import CouponPicker from '@/components/ui/CouponPicker';
 import QPayPay from '@/components/ui/QPayPay';
 import { useMyProfile, rememberCheckout } from '@/lib/profile';
@@ -34,9 +34,11 @@ export default function CartDrawer() {
   const [err, setErr] = useState('');
   const { coupons, reload: reloadCoupons } = useCoupons();
   const [couponId, setCouponId] = useState<string | null>(null);
-  const coupon = coupons.find((cp) => cp.id === couponId) ?? null;
-  const discount = coupon ? Math.min(coupon.amount, total) : 0;
-  const payTotal = Math.max(0, total - discount);
+  const items = lines.map((l) => ({ productId: l.productId, qty: l.qty, size: l.size, color: l.color, liveId: l.liveId }));
+  const { quote, loading: quoting, failed, reload: requote } = useQuote(items, step === 'form' ? couponId : null, open && (step === 'cart' || step === 'form'));
+  const problems = quote?.lines.filter((l) => l.error) ?? [];
+  const priceOf = (i: number) => quote?.lines[i]?.price ?? lines[i].price;
+  const goods = quote?.goods ?? total;
   const [orderIds, setOrderIds] = useState<string[]>([]);
   const [paidLater, setPaidLater] = useState(false);
 
@@ -56,44 +58,26 @@ export default function CartDrawer() {
   }, [open, setOpen]);
 
   async function handleOrder() {
-    if (!form.name || !form.phone) return;
+    if (!form.name || !form.phone || !form.address.trim()) return;
     if (!user) { setErr(x.pay.login); return; } // QPay invoices are tied to the buyer's account
+    if (!quote || problems.length) return;
     setSubmitting(true); setErr('');
-    const isUuid = (s: string) => /^[0-9a-f-]{36}$/.test(s);
-    let couponLeft = discount;
-    const createdIds: string[] = [];
-
-    for (const line of lines) {
-      const lineTotal = line.price * line.qty;
-      const lineDiscount = Math.min(couponLeft, lineTotal);
-      couponLeft -= lineDiscount;
-      const result = await createOrder({
-        buyer_id: user?.id ?? null,
-        buyer_email: user?.email ?? null,
-        product_id: isUuid(line.productId) ? line.productId : null,
-        product_name: line.name,
-        store_id: null,
-        live_id: line.liveId ?? null,
-        quantity: line.qty,
-        unit_price: line.price,
-        total: lineTotal - lineDiscount,
-        ...(lineDiscount > 0 ? { discount: lineDiscount } : {}),
-        status: 'pending',
-        customer_name: form.name || null,
-        phone: form.phone || null,
-        address: form.address || null,
-      });
-      if (!result) { setErr(c.orderError); setSubmitting(false); return; }
-      createdIds.push(result.id);
-      if (lineDiscount > 0 && coupon) await redeemCoupon(coupon.id, result.id);
+    const r = await placeOrder(items, form, quote.discount > 0 ? couponId : null, quote.total);
+    if (r.error) {
+      const { code, name } = r.error;
+      setErr(`${name && code !== 'PRICE' ? `${name}: ` : ''}${(x.order.err as Record<string, string>)[code] ?? c.orderError}`);
+      setSubmitting(false);
+      requote(); // show the new price / stock
+      return;
     }
-    if (coupon) { setCouponId(null); reloadCoupons(); }
+    if (couponId) { setCouponId(null); reloadCoupons(); }
 
     // Pay with QPay — the invoice amount is computed on the server from these orders
     if (remember && user) rememberCheckout(user.id, profile, form);
-    setOrderIds(createdIds);
+    setOrderIds(r.ids);
     setSubmitting(false);
     setStep('qpay');
+    clear(); // the orders exist now; closing the QR must not leave the same goods in the cart
   }
 
   if (!open) return null;
@@ -106,7 +90,7 @@ export default function CartDrawer() {
       <aside className="slide-in absolute right-0 top-0 h-full w-full max-w-[440px] bg-paper flex flex-col">
         <div className="flex items-center justify-between px-8 h-[var(--nav-h)] border-b border-line">
           <div className="flex items-center gap-3">
-            {(step === 'form' || step === 'qpay') && (
+            {step === 'form' && (
               <button onClick={() => setStep('cart')} className="text-stone hover:text-ink">
                 <ChevronLeft size={18} />
               </button>
@@ -137,8 +121,8 @@ export default function CartDrawer() {
           <div className="flex-1 overflow-y-auto px-6 py-6">
             <QPayPay
               orderIds={orderIds}
-              onPaid={() => { clear?.(); setTimeout(() => setStep('done'), 1200); }}
-              onLater={() => { clear?.(); setPaidLater(true); setStep('done'); }}
+              onPaid={() => { setTimeout(() => setStep('done'), 1200); }}
+              onLater={() => { setPaidLater(true); setStep('done'); }}
             />
           </div>
         )}
@@ -147,14 +131,14 @@ export default function CartDrawer() {
         {step === 'form' && (
           <div className="flex-1 overflow-y-auto px-8 py-6 space-y-4">
             <div className="border border-line divide-y divide-line mb-2">
-              {lines.map(l => (
+              {lines.map((l, i) => (
                 <div key={l.key} className="flex items-center gap-3 py-3">
                   <img src={l.img} alt="" className="w-10 h-14 object-cover bg-sand shrink-0" />
                   <div className="flex-1 min-w-0">
                     <p className="text-xs truncate">{l.name}</p>
-                    <p className="text-xs text-stone">{x.common.pcs(l.qty)}</p>
+                    <p className="text-xs text-stone">{[optionText(l), x.common.pcs(l.qty)].filter(Boolean).join(' · ')}</p>
                   </div>
-                  <p className="text-sm tabular-nums shrink-0">{fmtPrice(l.price * l.qty)}</p>
+                  <p className="text-sm tabular-nums shrink-0">{fmtPrice(priceOf(i) * l.qty)}</p>
                 </div>
               ))}
             </div>
@@ -168,7 +152,7 @@ export default function CartDrawer() {
                 <input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder={c.phonePlaceholder} className={inputCls} />
               </div>
               <div>
-                <label className="text-[10px] tracking-[0.2em] uppercase block mb-1.5">{c.formAddress}</label>
+                <label className="text-[10px] tracking-[0.2em] uppercase block mb-1.5">{c.formAddress} *</label>
                 <input value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} placeholder={c.addressPlaceholder} className={inputCls} />
               </div>
               <label className="flex items-center gap-2 text-[12.5px] text-stone cursor-pointer">
@@ -176,7 +160,7 @@ export default function CartDrawer() {
                 {x.me.remember}
               </label>
             </div>
-            <CouponPicker coupons={coupons} total={total} value={couponId} onChange={setCouponId} />
+            <CouponPicker coupons={coupons} total={goods} value={couponId} onChange={setCouponId} />
             {err && <p className="text-xs text-live">{err}</p>}
           </div>
         )}
@@ -191,7 +175,7 @@ export default function CartDrawer() {
             </div>
           ) : (
             <ul className="flex-1 overflow-y-auto px-8 divide-y divide-line">
-              {lines.map((l) => (
+              {lines.map((l, i) => (
                 <li key={l.key} className="py-6 flex gap-5">
                   <div className="w-24 aspect-[3/4] bg-sand shrink-0 overflow-hidden">
                     <img src={l.img} alt={l.name} className="w-full h-full object-cover" />
@@ -199,7 +183,10 @@ export default function CartDrawer() {
                   <div className="flex-1 flex flex-col">
                     <span className="eyebrow">{l.brand}</span>
                     <span className="text-[14px] mt-1">{l.name}</span>
-                    {l.size && <span className="text-xs text-stone mt-1">{c.size}: {l.size}</span>}
+                    {optionText(l) && <span className="text-xs text-stone mt-1">{optionText(l)}</span>}
+                    {quote?.lines[i]?.error && (
+                      <span className="text-[12px] text-live mt-1">{x.order.err[quote.lines[i].error!]}{quote.lines[i].error === 'STOCK' ? ` (${quote.lines[i].stock})` : ''}</span>
+                    )}
                     {l.liveId && <span className="text-[10px] tracking-[0.15em] uppercase text-live mt-1">{c.livePrice}</span>}
                     <div className="mt-auto flex items-center justify-between">
                       <div className="flex items-center border border-line">
@@ -207,7 +194,7 @@ export default function CartDrawer() {
                         <span className="w-8 text-center text-sm tabular-nums">{l.qty}</span>
                         <button className="p-2" aria-label={c.plus} onClick={() => setQty(l.key, l.qty + 1)}><Plus size={12} /></button>
                       </div>
-                      <span className="text-sm tabular-nums">{fmtPrice(l.price * l.qty)}</span>
+                      <span className="text-sm tabular-nums">{fmtPrice(priceOf(i) * l.qty)}</span>
                     </div>
                     <button onClick={() => remove(l.key)} className="self-start text-[11px] text-stone underline underline-offset-4 mt-3">{c.remove}</button>
                   </div>
@@ -222,17 +209,19 @@ export default function CartDrawer() {
           <div className="border-t border-line px-8 py-7 space-y-4">
             <div className="flex justify-between items-baseline">
               <span className="eyebrow text-ink">{c.total}</span>
-              <span className="display text-3xl tabular-nums">{fmtPrice(step === 'form' ? payTotal : total)}</span>
+              <span className={`display text-3xl tabular-nums ${quoting ? 'opacity-40' : ''}`}>{fmtPrice(quote?.total ?? total)}</span>
             </div>
-            {step === 'form' && discount > 0 && (
-              <div className="flex justify-between text-[13px] text-live -mt-2">
-                <span>{x.coupon.discount}</span>
-                <span className="tabular-nums">−{fmtPrice(discount)} <span className="text-mute line-through ml-1">{fmtPrice(total)}</span></span>
+            {quote && (
+              <div className="space-y-1 text-[13px] text-stone -mt-1">
+                <Row l={x.order.goods} v={fmtPrice(quote.goods)} />
+                {quote.discount > 0 && <Row l={x.coupon.discount} v={`−${fmtPrice(quote.discount)}`} red />}
+                <Row l={x.order.shipping} v={quote.shipping > 0 ? fmtPrice(quote.shipping) : x.order.free} />
               </div>
             )}
-            <p className="text-xs text-stone">{c.shippingNote}</p>
+            {failed && <button onClick={requote} className="text-[12.5px] text-live underline underline-offset-4">{x.order.quoteFail}</button>}
+            {step === 'cart' && problems.length > 0 && <p className="text-[12.5px] text-live">{x.order.fixFirst}</p>}
             {step === 'cart' && (user ? (
-              <button onClick={() => setStep('form')} className="btn btn-ink w-full">{c.checkout}</button>
+              <button onClick={() => setStep('form')} disabled={problems.length > 0} className="btn btn-ink w-full disabled:opacity-40">{c.checkout}</button>
             ) : (
               <Link
                 href={`/login?from=${encodeURIComponent(typeof window !== 'undefined' ? window.location.pathname : '/')}`}
@@ -245,7 +234,7 @@ export default function CartDrawer() {
             {step === 'form' && (
               <button
                 onClick={handleOrder}
-                disabled={submitting || !form.name || !form.phone}
+                disabled={submitting || !quote || problems.length > 0 || !form.name || !form.phone || !form.address.trim()}
                 className="btn btn-ink w-full flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {submitting
@@ -259,4 +248,8 @@ export default function CartDrawer() {
       </aside>
     </div>
   );
+}
+
+function Row({ l, v, red }: { l: string; v: string; red?: boolean }) {
+  return <p className={`flex justify-between ${red ? 'text-live' : ''}`}><span>{l}</span><span className="tabular-nums">{v}</span></p>;
 }

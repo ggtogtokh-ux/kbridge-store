@@ -5,15 +5,21 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
-  BarChart2, Package, Radio, TrendingUp, Store as StoreIcon,
+  BarChart2, Package, Radio, TrendingUp, Table2, Store as StoreIcon,
   Plus, Trash2, Play, Square, Eye,
   X, Check, Upload, Edit2, ShieldCheck, ClipboardList,
 } from 'lucide-react';
 import BrowserStreamer from '@/components/live/BrowserStreamer';
 import { EnableOrderAlerts } from '@/components/layout/OrderNotifier';
+import { authedPost } from '@/lib/push';
 import { PushCard } from '@/components/pwa/AppCards';
 import ScheduleManager from '@/components/dashboard/ScheduleManager';
 import TrackingEditor from '@/components/dashboard/TrackingEditor';
+import ReturnPanel from '@/components/dashboard/ReturnPanel';
+import PendingRecordings from '@/components/dashboard/PendingRecordings';
+import TagInput from '@/components/dashboard/TagInput';
+import { optionText } from '@/lib/order';
+import SalesTab from '@/components/dashboard/SalesTab';
 import UsersTab from '@/components/admin/UsersTab';
 import ApplicationsTab from '@/components/admin/ApplicationsTab';
 import { useAuth } from '@/lib/auth';
@@ -27,7 +33,7 @@ import {
   type Store, type DbProduct, type DbOrder,
 } from '@/lib/db';
 
-type Tab = 'overview' | 'stores' | 'products' | 'live' | 'orders' | 'users' | 'applications';
+type Tab = 'overview' | 'stores' | 'products' | 'live' | 'orders' | 'sales' | 'users' | 'applications';
 
 /* stats computed from real data inside component */
 
@@ -103,11 +109,15 @@ export default function DashboardPage() {
 
   useEffect(() => { if (user) fetchSessions(); }, [modal]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!loading && user) loadStoreData(); }, [user, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (user?.role !== 'admin') return;
+    authedPost('/api/orders/reconcile', {}).then((r) => r?.json()).then((j) => { if (j?.settled > 0) loadStoreData(); }).catch(() => {});
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // open a tab from the URL (e.g. order notification → /dashboard?tab=orders)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('tab') as Tab | null;
-    if (q && ['overview', 'stores', 'products', 'live', 'orders', 'users', 'applications'].includes(q)) setTab(q); // eslint-disable-line react-hooks/set-state-in-effect
+    if (q && ['overview', 'stores', 'products', 'live', 'orders', 'sales', 'users', 'applications'].includes(q)) setTab(q); // eslint-disable-line react-hooks/set-state-in-effect
   }, []);
 
   // Realtime: auto-refresh orders on new insert
@@ -115,7 +125,7 @@ export default function DashboardPage() {
     if (!supabase || !user) return;
     const ch = supabase
       .channel('dashboard-orders')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
         loadStoreData();
       })
       .subscribe();
@@ -185,6 +195,7 @@ export default function DashboardPage() {
     ['products', <Package key="products" size={14} />, t.tabs.products],
     ['live',     <Radio key="live" size={14} />,   t.tabs.live],
     ['orders',   <TrendingUp key="orders" size={14} />, t.tabs.orders],
+    ['sales',    <Table2 key="sales" size={14} />, x.sales.cols.title],
     ...(isAdmin ? [['users', <ShieldCheck key="users" size={14} />, x.users.tab] as [Tab, React.ReactNode, string]] : []),
     ...(isAdmin ? [['applications', <ClipboardList key="applications" size={14} />, x.apply.tab] as [Tab, React.ReactNode, string]] : []),
   ];
@@ -435,6 +446,7 @@ export default function DashboardPage() {
         {/* ── LIVE ── */}
         {tab === 'live' && (
           <div>
+            <PendingRecordings onSaved={() => fetchSessions()} />
             {myStore && <ScheduleManager storeId={myStore.id} />}
             <div className="flex items-center justify-between mb-6">
               <p className="text-sm text-stone">{t.liveCount(dbSessions.length)}</p>
@@ -530,9 +542,11 @@ export default function DashboardPage() {
         {tab === 'users' && isAdmin && <UsersTab />}
         {tab === 'applications' && isAdmin && <ApplicationsTab />}
 
+        {tab === 'sales' && <SalesTab isAdmin={isAdmin} storeId={myStore?.id} stores={isAdmin ? allStores : myStore ? [myStore] : []} />}
+
         {tab === 'orders' && (
           <div>
-            <OrdersTab myOrders={myOrders} statusCls={statusCls} t={t} updateOrderStatus={updateOrderStatus} loadStoreData={loadStoreData} />
+            <OrdersTab isAdmin={isAdmin} myOrders={myOrders} statusCls={statusCls} t={t} updateOrderStatus={updateOrderStatus} loadStoreData={loadStoreData} />
           </div>
         )}
       </div>
@@ -545,16 +559,17 @@ export default function DashboardPage() {
   );
 }
 
-function OrdersTab({ myOrders, statusCls, t, updateOrderStatus, loadStoreData }: {
-  myOrders: DbOrder[]; statusCls: Record<string, string>;
+function OrdersTab({ isAdmin, myOrders, statusCls, t, updateOrderStatus, loadStoreData }: {
+  isAdmin: boolean; myOrders: DbOrder[]; statusCls: Record<string, string>;
   t: { ordersCount: (n: number) => string; orderStatus: Record<string, string>; deleteConfirm: string };
   updateOrderStatus: (id: string, status: DbOrder['status']) => Promise<void>;
   loadStoreData: () => void;
 }) {
   const [filter, setFilter] = useState<DbOrder['status'] | 'all'>('all');
   const statusKeys: (DbOrder['status'] | 'all')[] = ['all', 'pending', 'confirmed', 'shipping', 'delivered', 'cancelled'];
-  const D = useT().dash;
-  const P = useT().pay;
+  const x = useT();
+  const D = x.dash;
+  const P = x.pay;
   const statusMnMap: Record<string, string> = D.status;
 
   const filtered = filter === 'all' ? myOrders : myOrders.filter(o => o.status === filter);
@@ -585,7 +600,7 @@ function OrdersTab({ myOrders, statusCls, t, updateOrderStatus, loadStoreData }:
                     <div className="flex items-start gap-4">
                       <div className="flex-1 min-w-0 space-y-1">
                         {o.product_name ? (
-                          <p className="text-sm font-medium">{o.product_name} <span className="text-stone font-normal">· ×{o.quantity}</span></p>
+                          <p className="text-sm font-medium">{o.product_name} {optionText(o) && <span className="font-semibold">({optionText(o)}) </span>}<span className="text-stone font-normal">· ×{o.quantity}</span></p>
                         ) : (
                           <p className="text-sm text-mute italic">{D.noProductInfo}</p>
                         )}
@@ -599,7 +614,9 @@ function OrdersTab({ myOrders, statusCls, t, updateOrderStatus, loadStoreData }:
                           <span className="text-mute">{new Date(o.created_at).toLocaleDateString('mn-MN')}</span>
                         </div>
                         {o.address && <p className="text-xs text-mute truncate">{o.address}</p>}
+                        {(o.shipping_fee ?? 0) > 0 && <p className="text-xs text-mute">{x.order.shipping}: {fmtPrice(o.shipping_fee!)}</p>}
                         <TrackingEditor order={o} onSaved={loadStoreData} />
+                        <ReturnPanel order={o} isAdmin={isAdmin} onDone={loadStoreData} />
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
                         <p className="text-sm tabular-nums">{fmtPrice(o.total ?? o.unit_price)}</p>
@@ -730,6 +747,9 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
   const [limitMsg, setLimitMsg] = useState(false);
   const [description, setDescription] = useState(editProduct?.description ?? '');
   const [freeShipping, setFreeShipping] = useState(editProduct?.free_shipping ?? false);
+  const O = useT().opt;
+  const [sizes, setSizes] = useState<string[]>(editProduct?.sizes ?? []);
+  const [colors, setColors] = useState<string[]>(editProduct?.colors ?? []);
   const [saving, setSaving] = useState(false);
   const [uploadProgress, setUploadProgress] = useState('');
   const [err, setErr] = useState('');
@@ -801,6 +821,7 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
         stock: stock ? parseInt(stock) : 0,
         img_url: gallery[0] ?? null, gallery_urls: gallery.length > 0 ? gallery : null,
         description: description || null, free_shipping: freeShipping,
+        sizes: sizes.length ? sizes : null, colors: colors.length ? colors : null,
       });
       setSaving(false);
       if (!ok) { setErr(D.saveFail); return; }
@@ -812,6 +833,7 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
         stock: stock ? parseInt(stock) : 0,
         img_url: gallery[0] ?? null, gallery_urls: gallery.length > 0 ? gallery : null,
         description: description || null, free_shipping: freeShipping,
+        sizes: sizes.length ? sizes : null, colors: colors.length ? colors : null,
       });
       setSaving(false);
       if (!result) { setErr(D.saveFail); return; }
@@ -875,6 +897,14 @@ function ProductModal({ onClose, storeId, onSaved, editProduct }: { onClose: () 
             </label>
           </Field>
         </div>
+        <Field label={O.size}>
+          <TagInput label={O.size} value={sizes} onChange={setSizes} placeholder={O.sizePh}
+            presets={category === 'Гутал' ? ['230', '235', '240', '245', '250', '255', '260', '265', '270', '275', '280'] : category === 'Хувцас' ? ['S', 'M', 'L', 'XL', '2XL', 'FREE'] : []} />
+        </Field>
+        <Field label={O.color}>
+          <TagInput label={O.color} value={colors} onChange={setColors} placeholder={O.colorPh} presets={O.colors} />
+          <p className="text-[10px] text-mute mt-1">{O.hint}</p>
+        </Field>
         <Field label={D.desc}><textarea rows={2} value={description} onChange={e => setDescription(e.target.value)} placeholder={D.productDescPh} className={textareaCls} /></Field>
         {!storeId && <p className="text-xs text-live">{D.needStore}</p>}
         {err && <p className="text-xs text-live">{err}</p>}

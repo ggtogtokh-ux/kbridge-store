@@ -1,13 +1,24 @@
 'use client';
 
+import { recStore, type RecMeta } from '@/lib/recStore';
+
 /**
  * Records the broadcaster's camera + mic in the browser (Cloudflare does not record
  * WebRTC lives). Frames are drawn onto a canvas so switching cameras mid-live doesn't
- * break the recording. Chunks are kept in memory (~1 Mbps ≈ 450 MB per hour).
+ * break the recording. Pieces go to the browser's disk (recStore, ~450 MB per hour); a piece that
+ * can't be written stays in memory, so nothing is lost when storage is full or blocked.
  */
 export class LiveRecorder {
+  private meta: RecMeta;
+  private pending: Promise<unknown> = Promise.resolve();
+
+  constructor(sessionId: string, title = '') {
+    this.meta = { id: sessionId, title, mime: '', bytes: 0, chunks: 0, touched: 0 };
+  }
+
   private rec: MediaRecorder | null = null;
-  private chunks: Blob[] = [];
+  /** in order; null = safely on disk */
+  private chunks: (Blob | null)[] = [];
   private canvas: HTMLCanvasElement | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   mime = '';
@@ -17,7 +28,7 @@ export class LiveRecorder {
   }
 
   get active() { return !!this.rec && this.rec.state !== 'inactive'; }
-  get bytes() { return this.chunks.reduce((s, c) => s + c.size, 0); }
+  get bytes() { return this.meta.bytes; }
 
   start(video: HTMLVideoElement, audio?: MediaStreamTrack | null, mirror = false) {
     if (this.active || !LiveRecorder.supported()) return false;
@@ -52,13 +63,16 @@ export class LiveRecorder {
     const candidates = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'];
     this.mime = candidates.find((m) => MediaRecorder.isTypeSupported?.(m)) ?? '';
     try {
-      this.rec = new MediaRecorder(stream, { ...(this.mime ? { mimeType: this.mime } : {}), videoBitsPerSecond: 1_000_000, audioBitsPerSecond: 96_000 });
+      this.rec = new MediaRecorder(stream, { ...(this.mime ? { mimeType: this.mime } : {}), videoBitsPerSecond: 1_000_000, audioBitsPerSecond: 96_000,
+        // Chrome cuts mp4 pieces only at key frames: without this nothing reaches the disk until the live ends
+        videoKeyFrameIntervalDuration: 2000 } as MediaRecorderOptions);
     } catch {
       this.stopDrawing();
       return false;
     }
     this.chunks = [];
-    this.rec.ondataavailable = (e) => { if (e.data?.size) this.chunks.push(e.data); };
+    this.meta = { ...this.meta, mime: this.rec.mimeType || this.mime, bytes: 0, chunks: 0 };
+    this.rec.ondataavailable = (e) => { if (e.data?.size) this.keep(e.data); };
     this.rec.start(5000);
     return true;
   }
@@ -83,23 +97,47 @@ export class LiveRecorder {
     this.timer = null;
   }
 
+  private keep(b: Blob) {
+    const n = this.chunks.push(b) - 1;
+    this.meta = { ...this.meta, bytes: this.meta.bytes + b.size, chunks: n + 1, touched: Date.now() };
+    const meta = this.meta, list = this.chunks;
+    this.pending = this.pending.then(() => recStore.add(meta, n, b)).then(() => { list[n] = null; }, (e) => { console.warn('[rec] kept in memory', e); });
+  }
+
+  private async assemble(): Promise<Blob | null> {
+    await this.pending;
+    const parts: Blob[] = [];
+    for (let n = 0; n < this.chunks.length; n++) {
+      const c = this.chunks[n] ?? (await recStore.chunk(this.meta.id, n));
+      if (c) parts.push(c);
+    }
+    return parts.length ? new Blob(parts, { type: this.meta.mime || 'video/webm' }) : null;
+  }
+
+  /** Forget the copy on disk (after it was uploaded, or thrown away on purpose). */
+  async clear() {
+    await this.pending;
+    this.chunks = [];
+    await recStore.remove(this.meta.id).catch(() => {});
+  }
+
   /** Stop and return the full recording (null if nothing was recorded). */
   stop(): Promise<Blob | null> {
     this.stopDrawing();
     const rec = this.rec;
     this.rec = null;
-    if (!rec) return Promise.resolve(this.chunks.length ? new Blob(this.chunks, { type: this.mime || 'video/webm' }) : null);
+    if (!rec || rec.state === 'inactive') return this.assemble();
     return new Promise((resolve) => {
-      rec.onstop = () => resolve(this.chunks.length ? new Blob(this.chunks, { type: rec.mimeType || this.mime || 'video/webm' }) : null);
-      try { rec.stop(); } catch { resolve(null); }
+      rec.onstop = () => resolve(this.assemble());
+      try { rec.stop(); } catch { resolve(this.assemble()); }
     });
   }
 
   discard() {
     this.stopDrawing();
-    try { this.rec?.stop(); } catch { /* ignore */ }
+    if (this.rec) { this.rec.ondataavailable = null; try { this.rec.stop(); } catch { /* ignore */ } }
     this.rec = null;
-    this.chunks = [];
+    void this.clear();
   }
 }
 

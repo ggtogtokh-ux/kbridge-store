@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Video, VideoOff, SwitchCamera, X, Eye, Link2, Check, AlertCircle, RefreshCw, Send, Save, EyeOff, Trash2, Play } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useT } from '@/lib/tx';
-import { LiveRecorder, tusUpload } from '@/lib/liveRecorder';
+import { LiveRecorder } from '@/lib/liveRecorder';
+import { uploadRecording } from '@/lib/uploadRecording';
 import { getIceServers } from '@/lib/iceServers';
 import { supabase } from '@/lib/auth';
 
@@ -270,6 +271,9 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
     }
   }
 
+  const viewersRef = useRef(0);
+  useEffect(() => { viewersRef.current = viewers; }, [viewers]);
+
   /* ── heartbeat: tells viewers this live is really on air ── */
   useEffect(() => {
     if (status !== 'live' || !sessionId || !supabase) return;
@@ -279,7 +283,7 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
       fetch('/api/live/heartbeat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ sessionId }),
+        body: JSON.stringify({ sessionId, viewers: viewersRef.current }),
         keepalive: true,
       }).catch(() => {});
     };
@@ -291,7 +295,7 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
   /* ── recording (browser side; Cloudflare doesn't record WebRTC lives) ── */
   useEffect(() => {
     if (status !== 'live' || !videoRef.current) return;
-    if (!recRef.current) recRef.current = new LiveRecorder();
+    if (!recRef.current) recRef.current = new LiveRecorder(sessionId ?? 'local', title);
     const rec = recRef.current;
     if (!rec.active) rec.start(videoRef.current, streamRef.current?.getAudioTracks()[0] ?? null, false);
     const id = setInterval(() => setRecBytes(rec.bytes), 5000);
@@ -411,14 +415,8 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
     if (!blob || !sessionId) { await endOnServer('save'); setEndPhase('done'); return; }
     setEndPhase('uploading'); setUploadPct(0); setEndErr('');
     try {
-      const res = await fetch('/api/live/recording', {
-        method: 'POST', headers: await authHeaders(),
-        body: JSON.stringify({ sessionId, size: blob.size, title }),
-      });
-      const j = await res.json().catch(() => ({}));
-      if (!res.ok || !j.uploadUrl) throw new Error(j.error ?? `HTTP ${res.status}`);
-      await tusUpload(j.uploadUrl, blob, (p) => setUploadPct(Math.round(p * 100)));
-      await endOnServer('save');
+      await uploadRecording(sessionId, blob, title, setUploadPct);
+      await recRef.current?.clear();
       blobRef.current = null;
       setSavedReplay(true);
       setEndPhase('done');
@@ -669,7 +667,7 @@ export default function BrowserStreamer({ whipUrl, sessionId, title, watchUrl, r
                   <p className="text-[16px] font-semibold text-live">{R.uploadFail}</p>
                   {endErr && <p className="text-[12px] text-stone break-words">{endErr}</p>}
                   <button onClick={uploadAndSave} className="w-full h-12 rounded-xl bg-ink text-ivory text-[14px] font-semibold">{R.retry}</button>
-                  <button onClick={async () => { blobRef.current = null; await endOnServer('discard'); close(); }} className="w-full h-11 text-[13px] text-stone underline underline-offset-4">{R.skip}</button>
+                  <button onClick={async () => { blobRef.current = null; recRef.current?.discard(); await endOnServer('discard'); close(); }} className="w-full h-11 text-[13px] text-stone underline underline-offset-4">{R.skip}</button>
                 </div>
               )}
               {endPhase === 'done' && (

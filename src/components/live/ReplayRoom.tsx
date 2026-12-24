@@ -21,7 +21,7 @@ export default function ReplayRoom({ live, items }: { live: LiveSession; items: 
   const { pick } = useI18n();
   const x = useT();
   const router = useRouter();
-  const { add, count, total, setOpen } = useCart();
+  const { addProduct, count, total, setOpen } = useCart();
   const follow = useFollow(live.storeId);
   const followed = useFollowedIds();
   const [copied, setCopied] = useState(false);
@@ -44,13 +44,9 @@ export default function ReplayRoom({ live, items }: { live: LiveSession; items: 
   };
 
   const addToCart = (it: Product) => {
-    add({ productId: it.id, name: it.name, brand: it.brand, img: it.img, price: it.price, size: it.sizes?.[0] });
     // on phones keep watching: the bar at the bottom shows the cart instead of the drawer covering the video
-    if (window.matchMedia('(max-width: 1023px)').matches) {
-      setOpen(false);
-      setAdded(it.id);
-      setTimeout(() => setAdded((a) => (a === it.id ? null : a)), 1600);
-    }
+    const quiet = window.matchMedia('(max-width: 1023px)').matches;
+    addProduct(it, { quiet, onAdded: () => { setAdded(it.id); setTimeout(() => setAdded((a) => (a === it.id ? null : a)), 1600); } });
   };
 
   const round = 'w-10 h-10 rounded-full bg-black/45 flex items-center justify-center text-white';

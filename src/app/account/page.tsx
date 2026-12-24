@@ -19,8 +19,11 @@ import { useCoupons, isUsable } from '@/lib/coupons';
 import QPayPay from '@/components/ui/QPayPay';
 import MyDetails from '@/components/account/MyDetails';
 import { useT } from '@/lib/tx';
+import { authedPost } from '@/lib/push';
 import { InstallCard, PushCard } from '@/components/pwa/AppCards';
 import TrackingLine from '@/components/ui/TrackingLine';
+import ReturnButton from '@/components/account/ReturnButton';
+import { optionText } from '@/lib/order';
 import ReviewButton from '@/components/product/ReviewButton';
 
 const STATUS_TONE: Record<string, string> = {
@@ -56,6 +59,10 @@ export default function AccountPage() {
   const [orderImgs, setOrderImgs] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!user) return;
+    // a payment made just before the page was closed is picked up here
+    authedPost('/api/orders/reconcile', {}).then((r) => r?.json()).then((j) => {
+      if (j?.settled > 0) fetchUserOrders(user.id).then(setOrders);
+    }).catch(() => {});
     fetchUserOrders(user.id).then(async (data) => {
       setOrders(data);
       setOrdersLoading(false);
@@ -287,6 +294,7 @@ export default function AccountPage() {
                       )}
                       <div className="flex-1 min-w-0">
                         <p className="text-[14px] font-medium truncate">{o.product_name ?? x.common.product}</p>
+                        {optionText(o) && <p className="text-[12px] text-stone">{optionText(o)}</p>}
                         <p className="text-[12px] text-stone mt-0.5">{x.common.pcs(o.quantity)} · {new Date(o.created_at).toLocaleDateString(lang === 'ko' ? 'ko-KR' : lang === 'en' ? 'en-US' : 'mn-MN')}</p>
                         <span className="flex flex-wrap items-center gap-1.5 mt-1">
                           <span className={`inline-block text-[11px] font-medium px-1.5 py-0.5 rounded ${st.tone}`}>{st.label}</span>
@@ -295,6 +303,7 @@ export default function AccountPage() {
                         {o.product_id && (o.payment_status === 'paid' || o.status === 'shipping' || o.status === 'delivered') && (
                           <ReviewButton order={o} className="mt-1.5" />
                         )}
+                        <div className="mt-1"><ReturnButton order={o} onChanged={(n) => setOrders((os) => os.map((y) => (y.id === n.id ? n : y)))} /></div>
                       </div>
                       <div className="text-right shrink-0">
                         <p className="text-[14px] font-semibold tabular-nums">{fmtPrice(o.total ?? o.unit_price)}</p>

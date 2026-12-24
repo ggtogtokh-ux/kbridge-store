@@ -15,20 +15,20 @@ import { letterAvatar } from '@/lib/liveSessions';
 type Form = {
   name: string; name_ko: string; category: string;
   description: string; description_ko: string; description_en: string;
-  phone: string; instagram: string; facebook: string; address: string; shipping_note: string;
+  phone: string; instagram: string; facebook: string; address: string; shipping_note: string; shipping_fee: string; free_over: string;
   logo_url: string; cover_url: string; is_active: boolean;
 };
 
 const EMPTY: Form = {
   name: '', name_ko: '', category: 'clothing', description: '', description_ko: '', description_en: '',
-  phone: '', instagram: '', facebook: '', address: '', shipping_note: '', logo_url: '', cover_url: '', is_active: true,
+  phone: '', instagram: '', facebook: '', address: '', shipping_note: '', shipping_fee: '', free_over: '', logo_url: '', cover_url: '', is_active: true,
 };
 
 const toForm = (s: Store): Form => ({
   name: s.name ?? '', name_ko: s.name_ko ?? '', category: s.category ?? 'clothing',
   description: s.description ?? '', description_ko: s.description_ko ?? '', description_en: s.description_en ?? '',
   phone: s.phone ?? '', instagram: s.instagram ?? '', facebook: s.facebook ?? '', address: s.address ?? '',
-  shipping_note: s.shipping_note ?? '', logo_url: s.logo_url ?? s.avatar_url ?? '', cover_url: s.cover_url ?? '',
+  shipping_note: s.shipping_note ?? '', shipping_fee: s.shipping_fee ? String(s.shipping_fee) : '', free_over: s.free_over ? String(s.free_over) : '', logo_url: s.logo_url ?? s.avatar_url ?? '', cover_url: s.cover_url ?? '',
   is_active: s.is_active ?? true,
 });
 
@@ -86,6 +86,8 @@ export default function StoreSettingsPage() {
       facebook: form.facebook.trim() || null,
       address: form.address.trim() || null,
       shipping_note: form.shipping_note.trim() || null,
+      shipping_fee: Number(form.shipping_fee) || 0,
+      free_over: Number(form.free_over) || null,
       logo_url: form.logo_url || null,
       avatar_url: form.logo_url || null, // keep legacy column in sync
       cover_url: form.cover_url || null,
@@ -221,6 +223,16 @@ export default function StoreSettingsPage() {
               </div>
             </div>
           ))}
+          <div>
+            <div className="grid grid-cols-2 gap-3 items-end">
+              {([['shipping_fee', x.order.feeLabel, '0'], ['free_over', x.order.freeOver, '100000']] as const).map(([k, l, ph]) => (
+                <label key={k} className="block"><span className={label}>{l}</span>
+                  <input inputMode="numeric" className={input} placeholder={ph} value={form[k]} onChange={(e) => set(k, e.target.value.replace(/\D/g, '').slice(0, 8))} />
+                </label>
+              ))}
+            </div>
+            <p className="text-[12px] text-stone mt-1.5">{x.order.feeHint}</p>
+          </div>
           <div>
             <label className={label}>{T.shipping}</label>
             <div className="relative">

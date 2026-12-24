@@ -29,6 +29,7 @@ export type Product = {
   addedAt: string;
   desc: L;
   sizes?: string[];
+  colors?: string[];
   stock: number;
   freeShipping?: boolean;
   storeId?: string;

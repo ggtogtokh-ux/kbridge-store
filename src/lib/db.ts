@@ -18,6 +18,8 @@ export type Store = {
   facebook?: string | null;
   address?: string | null;
   shipping_note?: string | null;
+  shipping_fee?: number | null;
+  free_over?: number | null;
   is_active?: boolean | null;
   created_at: string;
   // Extended fields (optional, from joins)
@@ -37,6 +39,8 @@ export type DbProduct = {
   gallery_urls: string[] | null;
   description: string | null;
   free_shipping: boolean;
+  sizes?: string[] | null;
+  colors?: string[] | null;
   created_at: string;
 };
 
@@ -62,6 +66,16 @@ export type DbOrder = {
   carrier?: string | null;
   tracking_number?: string | null;
   shipped_at?: string | null;
+  delivered_at?: string | null;
+  size?: string | null;
+  color?: string | null;
+  shipping_fee?: number | null;
+  /** rates fixed at the moment of payment (null = use the store's current rates) */
+  commission_pct?: number | null;
+  qpay_pct?: number | null;
+  return_status?: 'requested' | 'approved' | 'rejected' | 'refunded' | null;
+  return_reason?: string | null;
+  return_note?: string | null;
   created_at: string;
 };
 
@@ -136,15 +150,6 @@ export async function updateProduct(id: string, p: Partial<Omit<DbProduct, 'id' 
   const { error } = await supabase.from('products').update(p).eq('id', id);
   if (error) console.error('[updateProduct]', error);
   return !error;
-}
-
-export async function createOrder(o: Omit<DbOrder, 'id' | 'created_at' | 'product'>): Promise<DbOrder | null> {
-  if (!supabase) { console.error('[createOrder] supabase is null'); return null; }
-  const { data, error } = await supabase.from('orders').insert(o).select().single();
-  if (error) { console.error('[createOrder] error:', error.message, error.details, error.hint); return null; }
-  // stock is decreased by the `trg_orders_decrease_stock` DB trigger (supabase_seller_scope.sql)
-  void authedPost('/api/orders/notify', { orderIds: [data.id] }); // push "new order" to the seller
-  return data as DbOrder;
 }
 
 /**

@@ -34,6 +34,8 @@ export async function POST(req: Request) {
     unit_price: o.unit_price,
     status: o.status,
     payment_status: o.payment_status ?? null,
+    size: o.size ?? null,
+    color: o.color ?? null,
     carrier: o.carrier ?? null,
     tracking_number: o.tracking_number ?? null,
     shipped_at: o.shipped_at ?? null,

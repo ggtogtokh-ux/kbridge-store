@@ -13,6 +13,7 @@ export interface DbProductLike {
   category: string | null; price: number; original_price: number | null;
   stock: number; img_url: string | null; gallery_urls: string[] | null;
   description: string | null; free_shipping: boolean; created_at: string;
+  sizes?: string[] | null; colors?: string[] | null;
 }
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=600';
@@ -28,6 +29,7 @@ export function dbToProduct(p: DbProductLike, extra?: Partial<Product>): Product
     addedAt: p.created_at.slice(0, 10), stock: p.stock,
     desc: { mn: p.description ?? '', ko: p.description ?? '', en: p.description ?? '' },
     freeShipping: p.free_shipping, storeId: p.store_id,
+    sizes: p.sizes?.length ? p.sizes : undefined, colors: p.colors?.length ? p.colors : undefined,
     ...extra,
   };
 }

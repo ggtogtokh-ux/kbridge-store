@@ -110,11 +110,20 @@ export async function checkQPayPayment(invoiceId: string): Promise<{ paidAmount:
     object_id: invoiceId,
     offset: { page_number: 1, page_limit: 100 },
   });
-  if (!res.ok) return { paidAmount: 0, count: 0 };
+  // "could not ask" is not the same as "not paid": callers must not act on it
+  if (!res.ok) throw new Error(`QPay төлбөр шалгаж чадсангүй (${res.status})`);
   const data = await res.json();
   const rows: { payment_status?: string; payment_amount?: number | string }[] = data?.rows ?? [];
   const fromRows = rows
     .filter((r) => (r.payment_status ?? 'PAID').toUpperCase() === 'PAID')
     .reduce((s, r) => s + Number(r.payment_amount ?? 0), 0);
   return { paidAmount: Number(data?.paid_amount ?? fromRows ?? 0) || fromRows, count: Number(data?.count ?? rows.length) };
+}
+
+/** Cancel an unpaid invoice so an old QR can't be paid as well (best effort). */
+export async function cancelQPayInvoice(invoiceId: string): Promise<void> {
+  try {
+    const token = await getQPayToken();
+    await fetch(`${QPAY_BASE}/invoice/${encodeURIComponent(invoiceId)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+  } catch { /* the old invoice simply stays open */ }
 }

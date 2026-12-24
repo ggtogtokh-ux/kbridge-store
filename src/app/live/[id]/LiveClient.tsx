@@ -57,11 +57,6 @@ export default function LiveClient({ id }: { id: string }) {
       const [session] = await withHosts([mapLiveRow(data)]);
       setLive(session);
 
-      if (data.status === 'live') {
-        const newCount = (data.viewer_count ?? 0) + 1;
-        supabase!.from('live_sessions').update({ viewer_count: newCount }).eq('id', id);
-      }
-
       const ids: string[] = data.product_ids ?? [];
       const catalogItems = ids.map(getProduct).filter((p): p is Product => Boolean(p));
       const catalogIds = new Set(catalogItems.map(p => p.id));
@@ -69,15 +64,6 @@ export default function LiveClient({ id }: { id: string }) {
       const dbProds = await fetchProductsByIds(dbIds);
       setItems([...catalogItems, ...dbProds.map(p => dbToProduct(p))]);
     });
-
-    return () => {
-      if (!supabase) return;
-      supabase.from('live_sessions').select('viewer_count, status').eq('id', id).single().then(({ data }) => {
-        if (data?.status === 'live') {
-          supabase!.from('live_sessions').update({ viewer_count: Math.max(0, (data.viewer_count ?? 1) - 1) }).eq('id', id);
-        }
-      });
-    };
   }, [id]);
 
   if (!live) {

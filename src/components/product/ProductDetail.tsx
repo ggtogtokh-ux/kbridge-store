@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Minus, Plus, ArrowRight, Share2, Check } from 'lucide-react';
 import { useCart } from '@/lib/cart';
@@ -12,6 +12,7 @@ import { supabase } from '@/lib/auth';
 import type { DbProduct } from '@/lib/db';
 import { dbToProduct } from '@/lib/productUtils';
 import { useT } from '@/lib/tx';
+import OptionPicker, { hasOptions, needsChoice, type Choice } from '@/components/ui/OptionPicker';
 import ProductReviews from './ProductReviews';
 
 export default function ProductDetail({ product: p }: { product: Product }) {
@@ -21,7 +22,9 @@ export default function ProductDetail({ product: p }: { product: Product }) {
   const t = d.pdp;
   const details = [[t.desc, pick(p.desc)], [t.shipping, t.shippingText], [t.returns, t.returnsText]];
   const [img, setImg] = useState(0);
-  const [size, setSize] = useState<string | undefined>(p.sizes?.[0]);
+  const [choice, setChoice] = useState<Choice>({});
+  const [warn, setWarn] = useState(false);
+  const optRef = useRef<HTMLDivElement>(null);
   const [qty, setQty] = useState(1);
   const [openRow, setOpenRow] = useState(0);
   const [dbRelated, setDbRelated] = useState<Product[]>([]);
@@ -51,8 +54,10 @@ export default function ProductDetail({ product: p }: { product: Product }) {
   const catalogRelated = products.filter((x) => x.cat === p.cat && x.id !== p.id);
   const related = [...dbRelated, ...catalogRelated.filter(x => !dbRelated.find(d => d.id === x.id))].slice(0, 4);
 
-  const addToCart = () =>
-    add({ productId: p.id, name: p.name, brand: p.brand, img: p.img, price, size, liveId: livePrice ? live?.id : undefined }, qty);
+  const addToCart = () => {
+    if (needsChoice(p, choice)) { setWarn(true); optRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    add({ productId: p.id, name: p.name, brand: p.brand, img: p.img, price, ...choice, liveId: livePrice ? live?.id : undefined }, qty);
+  };
 
   return (
     <div className="pb-32">
@@ -63,7 +68,7 @@ export default function ProductDetail({ product: p }: { product: Product }) {
         </nav>
       </div>
 
-      <div className="container-lux mt-8 grid lg:grid-cols-[1.25fr_1fr] gap-10 lg:gap-20">
+      <div className="container-lux mt-8 grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-10 lg:gap-20">
         {/* gallery — phones: swipe carousel with counter; desktop: scrollable thumbnails + main image */}
         <div>
           <div className="md:hidden -mx-5 relative">
@@ -134,38 +139,20 @@ export default function ProductDetail({ product: p }: { product: Product }) {
           )}
           {livePrice && <p className="text-xs text-stone mt-3">{t.livePriceNote}</p>}
 
-          {p.sizes && (
-            <div className="mt-10">
-              <div className="flex justify-between mb-3">
-                <span className="eyebrow text-ink">{t.size}</span>
-                <button className="text-[11px] text-stone underline underline-offset-4">{t.sizeChart}</button>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {p.sizes.map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => setSize(s)}
-                    className={`min-w-12 h-11 px-3 text-[13px] border transition-colors ${s === size ? 'border-ink bg-ink text-ivory' : 'border-line hover:border-ink'}`}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          {hasOptions(p) && <div ref={optRef} className="mt-8 scroll-mt-32"><OptionPicker p={p} value={choice} onChange={setChoice} warn={warn} /></div>}
 
           <div className="mt-8 flex gap-3">
             <div className="flex items-center border border-line h-12">
               <button className="px-3 h-full" aria-label={d.cart.minus} onClick={() => setQty(Math.max(1, qty - 1))}><Minus size={13} /></button>
               <span className="w-8 text-center text-sm tabular-nums">{qty}</span>
-              <button className="px-3 h-full" aria-label={d.cart.plus} onClick={() => setQty(Math.min(p.stock, qty + 1))}><Plus size={13} /></button>
+              <button className="px-3 h-full" aria-label={d.cart.plus} onClick={() => setQty(Math.max(1, Math.min(p.stock, qty + 1)))}><Plus size={13} /></button>
             </div>
-            <button onClick={addToCart} className="btn btn-ink flex-1">{t.add}</button>
+            <button onClick={addToCart} disabled={p.stock <= 0} className="btn btn-ink flex-1 disabled:opacity-40">{p.stock <= 0 ? x.opt.soldOut : t.add}</button>
             <button onClick={handleShare} className="w-12 h-12 border border-line flex items-center justify-center hover:border-ink transition-colors shrink-0" aria-label={x.common.share}>
               {copied ? <Check size={15} className="text-emerald-600" /> : <Share2 size={15} strokeWidth={1.25} />}
             </button>
           </div>
-          <p className="text-xs text-stone mt-3">{p.stock <= 8 ? t.lowStock(p.stock) : t.inStock}</p>
+          <p className="text-xs text-stone mt-3">{p.stock <= 0 ? '' : p.stock <= 8 ? t.lowStock(p.stock) : t.inStock}</p>
 
           <div className="mt-10 border-t border-line">
             {details.map(([t, d], i) => (
